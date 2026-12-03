@@ -87,8 +87,8 @@ shape; [`OPERATIONS.md`](OPERATIONS.md#work-notes) has the naming and what the s
 
 A pull request's `TODO.md` is its plan too. Unless the repo's own rules say otherwise, a session
 claims a box before working on it by pushing one commit turning `[ ]` into
-`[WIP] @<session>-<yyyy-MM-dd HH:mm>`; a claim lapses 12 hours after its time, and anyone reclaims
-the box the same way.
+`[WIP] @<session>-<yyyy-MM-dd HH:mm>`, the time in UTC. A claim lapses 12 hours after its time; a
+lapsed claim is reclaimed by a commit replacing its marker with a new one, a live one is not taken.
 
 ## Next repos
 NEXT_REPOS pairs a WORK_REPO with its next repo, `<upstream>:<next>`. The upstream stays its

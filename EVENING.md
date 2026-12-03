@@ -9,8 +9,8 @@ and keeps everything else moving. It runs these steps in order:
    ([`OPERATIONS.md`](OPERATIONS.md#reading-the-sweep)).
 3. **Scan `mentions:AGENT`** for threads it was tagged in. Answer them, or queue the work.
 4. **Write USER's feedback into the plan.** Direct orders and emoji-approved comments become points
-   of the plan on the item they belong to. So does every unchecked box with no live claim in the
-   `TODO.md` of our own open pull requests, drafts included
+   of the plan on the item they belong to. So does every box not yet `[x]` that no live claim holds
+   in the `TODO.md` of our own open pull requests, drafts included
    ([`AGENTS.md`](AGENTS.md#one-file-per-open-item)); a box that records USER's word is one of
    USER's explicit orders, and a box that needs a design decision gets its ask instead.
 5. **In the next repos, finish every item left**, each driven to **done** before it counts. Done
