@@ -85,6 +85,11 @@ touched, and every item an existing note cites. The turn that sees the item merg
 deletes the note. [`template/memory/WORK/TEMPLATE.md`](template/memory/WORK/TEMPLATE.md) is the
 shape; [`OPERATIONS.md`](OPERATIONS.md#work-notes) has the naming and what the sweep checks.
 
+A pull request's `TODO.md` is its plan too. Unless the repo's own rules say otherwise, a session
+claims a box before working on it by pushing one commit turning `[ ]` into
+`[WIP] @<session>-<yyyy-MM-dd HH:mm>`; a claim lapses 12 hours after its time, and anyone reclaims
+the box the same way.
+
 ## Next repos
 NEXT_REPOS pairs a WORK_REPO with its next repo, `<upstream>:<next>`. The upstream stays its
 maintainers'; the next repo is the agents'. Their work is measured by the library's quality as
