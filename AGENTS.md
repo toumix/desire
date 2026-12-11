@@ -106,7 +106,9 @@ it all merges into one repo; the drift between the two is measured every night a
 
 ## Issues and asks
 **USER is asked only for design decisions**, one at a time: no turn proposes a batch, and a session
-ends with its result or with one ask. Write like [bob](.agents/skills/bob/SKILL.md) in every issue and PR. Each proposed change
+ends with its result or with one ask. **A new public name in a library is always one**: anything
+it newly exports or documents for users, a module, class, function, method, argument or attribute;
+a pull request adding one merges only once USER has confirmed it. Write like [bob](.agents/skills/bob/SKILL.md) in every issue and PR. Each proposed change
 is one comment, so USER can approve it with APPROVE_EMOJI. A point blocked on USER is asked as a
 🚀-able comment on its PR the same turn; re-read it before asking again. **Every ask has a default
 and a date**: a 🚀-able comment, a `waiting` or `yours` issue asks one decision, names the option
@@ -114,9 +116,9 @@ it recommends and the day it was asked; a bundle is not an ask. On a next repo, 
 a later PR can reverse is due 48 hours after it was asked with no word from USER: an agent then
 takes its default, says on the item that it did and that one word reverses it, and closes its
 `waiting` issue linking that comment. Anything upstream, a collaborator's work, repo or org
-settings, access, money, publication or visibility, a licence, anything irreversible, and an ask
-that recommends no option are never due: they wait. The first time an item is
-cited anywhere, say in a few words what it is, not just its number.
+settings, access, money, publication or visibility, a licence, anything irreversible, a new
+public name, and an ask that recommends no option are never due: they wait. The first time an item
+is cited anywhere, say in a few words what it is, not just its number.
 Conventions for closing keywords and threads are in
 [`OPERATIONS.md`](OPERATIONS.md#issues-and-asks).
 
