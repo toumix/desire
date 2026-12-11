@@ -137,8 +137,7 @@ the docstring of
   or its issue since then is a word, and the ask waits for a turn to read it. A later PR can
   reverse a change that was only committed to next `main`: nothing was released or sent.
 - A pull request's new public names are one ask: one 🚀-able comment on it listing each name, its
-  kind and where users meet it. A rename's new name is new; a name USER chose himself, or one a
-  protocol the library already declares, is not.
+  kind and where users meet it.
 - A pull request closing an issue uses GitHub's syntax, one keyword per issue on the same line as
   its reference; what merging closes is read from `closed_by_pull_requests`, never from our prose.
 - Answer a thread once the change has landed, then resolve it if your job is done.
