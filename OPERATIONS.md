@@ -49,8 +49,8 @@ from upstream to next adds no drift, it only moves it.
 ## Bugs in a next repo
 An open issue reporting a bug in a next repo needs no design decision when what is right is already
 said — by a law, a docstring, `STYLE.md` or the behaviour upstream — and the fix chooses nothing: no
-public name beyond the protocol it completes, no stated convention changed, no pick between readings
-the issue leaves open. A bug an open pull request already addresses is left to it, and so is one
+new public name ([Issues and asks](AGENTS.md#issues-and-asks)) beyond the protocol it completes, no
+stated convention changed, no pick between readings the issue leaves open. A bug an open pull request already addresses is left to it, and so is one
 whose issue carries an unanswered ask from either installation working the next repo.
 
 ## Reading the sweep
@@ -136,6 +136,8 @@ the docstring of
 - An ask's 48 hours run from its own comment. Any comment or react of USER's on the item
   or its issue since then is a word, and the ask waits for a turn to read it. A later PR can
   reverse a change that was only committed to next `main`: nothing was released or sent.
+- A pull request's new public names are one ask: one 🚀-able comment on it listing each name, its
+  kind and where users meet it.
 - A pull request closing an issue uses GitHub's syntax, one keyword per issue on the same line as
   its reference; what merging closes is read from `closed_by_pull_requests`, never from our prose.
 - Answer a thread once the change has landed, then resolve it if your job is done.
