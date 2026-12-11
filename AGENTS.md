@@ -8,8 +8,8 @@ Every session reads this file. Interactive sessions execute Daylight below; a se
 assigned `BIRDSONG.md` or `EVENING.md` executes that file instead, not the Daylight section. How
 each mechanism works, the exact commands and the edge cases are in
 [`OPERATIONS.md`](OPERATIONS.md), read when needed. When each rule landed and who ruled it is in
-[`CHANGELOG/`](CHANGELOG), one file per entry. A rule says what is, as if it had always been so: what it replaced
-belongs in the changelog.
+[`CHANGELOG/`](CHANGELOG), one file per entry. A rule says what ought to be, not what is, as if it had always been
+so: what it replaced belongs in the changelog.
 
 An item is one open pull request or issue; most rules here are about items.
 
