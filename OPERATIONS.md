@@ -18,7 +18,8 @@ sweeps, scans, the board.
 
 COLLABORATORS pairs each collaborator's given name with every GitHub handle that acts for them,
 their own account first, then their agents': `<Given name>:<login>,<agent login>`, entries
-space-separated. It turns a name heard in a session into the handle to tag, and traces an agent
+space-separated. An assistant with no human account behind it leaves the first slot empty:
+`<Assistant name>:,<agent login>`. It turns a name heard in a session into the handle to tag, and traces an agent
 account to the person it acts for. Real names live in this private file; DESIRE_REPO is public and
 names no one.
 
