@@ -16,6 +16,12 @@ built from, which is why a change to either reader lands in both the same turn.
 ADOPTED_PRS maps each repo to the pull requests treated as AGENT's own wherever authorship decides:
 sweeps, scans, the board.
 
+COLLABORATORS pairs each collaborator's given name with every GitHub handle that acts for them,
+their own account first, then their agents': `<Given name>:<login>,<agent login>`, entries
+space-separated. It turns a name heard in a session into the handle to tag, and traces an agent
+account to the person it acts for. Real names live in this private file; DESIRE_REPO is public and
+names no one.
+
 ## When DESIRE_REPO is a fork
 A turn that finds the upstream `main` ahead opens a PR pulling it in, so upstream rules reach the
 fork only through USER's merge, like any other change to the rules.

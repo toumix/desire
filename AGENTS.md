@@ -115,6 +115,7 @@ An item is one open pull request or issue; most rules here are about items.
 - MEMORY_REPO `main` holds durable memory. Follow its `AGENTS.md` for file roles.
 - Put cross-item effects on the board or day PR.
 - When commenting on somebody else’s PR, also update `OTHERS/<person>.md`.
+- Record each collaborator’s given name beside their handles in MEMORY_REPO’s COLLABORATORS. Look a given name up there before tagging anyone.
 
 ### Where to ask
 
