@@ -8,6 +8,9 @@ import unittest
 HOOK = pathlib.Path(__file__).resolve().parent / "commit-msg"
 AGENT = "agent@example.com"
 SESSION = "Amp-Thread-ID: https://ampcode.com/threads/T-1"
+CONFIG_HOOKS = subprocess.run(
+    ["git", "-c", "hook.probe.event=commit-msg", "-c", "hook.probe.command=true",
+     "hook", "list", "commit-msg"], capture_output=True).returncode == 0
 
 
 class CommitMsg(unittest.TestCase):
@@ -17,8 +20,9 @@ class CommitMsg(unittest.TestCase):
         (root / "hooks").mkdir()
         (root / "hooks" / "commit-msg").symlink_to(HOOK)
         self.repo = root / "repo"
-        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-                    "AGENT_EMAIL": AGENT, "AMP_THREAD_ID": "T-1"}
+        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": str(root / "gitconfig"),
+                    "GIT_CONFIG_NOSYSTEM": "1", "AMP_THREAD_ID": "T-1"}
+        self.git("config", "--global", "desire.agentEmail", AGENT, cwd=root)
         self.git("init", "-q", "-b", "main", str(self.repo), cwd=root)
         for key, value in [("user.name", "agent"), ("user.email", AGENT),
                            ("core.hooksPath", str(root / "hooks")), ("commit.gpgsign", "false")]:
@@ -53,11 +57,17 @@ class CommitMsg(unittest.TestCase):
     def test_placeholder_does_not_name_a_session(self):
         self.assertFalse(self.commit("subject\n\nAgent-Session: <the session's link or ID>")[1])
 
+    def test_environment_and_local_config_do_not_turn_it_off(self):
+        self.env["AGENT_EMAIL"] = "other@example.com"
+        self.git("config", "desire.agentEmail", "other@example.com")
+        self.assertFalse(self.commit("subject")[1])
+
+    @unittest.skipUnless(CONFIG_HOOKS, "git has no config hooks (2.54 or later)")
     def test_installed_hook_reads_agent_from_config(self):
         root = pathlib.Path(self.tmp.name)
         (root / "config.env").write_text(f"AGENT_EMAIL= {AGENT} \n")
-        self.env.update(HOME=str(root), GIT_CONFIG_GLOBAL=str(root / "gitconfig"))
-        del self.env["AGENT_EMAIL"]
+        self.git("config", "--global", "--unset", "desire.agentEmail")
+        self.env["HOME"] = str(root)
         self.git("config", "--unset", "core.hooksPath")
         subprocess.run([str(HOOK.parent / "install"), str(root / "config.env")],
                        env=self.env, capture_output=True, check=True)

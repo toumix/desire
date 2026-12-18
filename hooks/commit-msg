@@ -1,8 +1,9 @@
 #!/bin/sh
 # Refuses a commit authored by AGENT whose message names no session in a trailer.
-# hooks/install copies it to ~/.config/desire/ and runs it from the global git config;
-# AGENT is read from desire.agentEmail there. See OPERATIONS.md, Session trailers.
-email="${AGENT_EMAIL:-$(git config --get desire.agentEmail)}"
+# hooks/install copies it to ~/.config/desire/ and runs it from the global git config.
+# AGENT_EMAIL is read from the global desire.agentEmail alone, so neither the environment
+# nor a repository's config can turn it off. See OPERATIONS.md, Session trailers.
+email="$(git config --global --get desire.agentEmail)"
 [ -n "$email" ] || exit 0
 author="$(git var GIT_AUTHOR_IDENT)" || exit 1
 case "$author" in
