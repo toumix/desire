@@ -16,7 +16,7 @@ built from, which is why a change to either reader lands in both the same turn.
 ADOPTED_PRS maps each repo to the pull requests treated as AGENT's own wherever authorship decides:
 sweeps, scans, the board.
 
-COLLABORATORS lists each person or assistant we work with as `<Name>:<Slack member ID>:<login>[,<agent
+OTHERS lists each person or assistant we work with as `<Name>:<Slack member ID>:<login>[,<agent
 login>...]`, entries space-separated. The name is one word and unique in the list, since it is the
 lookup key. The Slack member ID is the ID, never the display name, which changes; an agent tags the
 person on Slack as `<@ID>`, and the field is blank when no account matched with confidence. Then
