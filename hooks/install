@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installs hooks/commit-msg for every repository on this machine, as a git config
+# hook (git 2.54 or later) that runs beside each repository's own hooks.
+# Usage: hooks/install <MEMORY_REPO clone>/config.env
+set -eu
+config="${1:-${AGENTS_CONFIG:-}}"
+[ -n "$config" ] && [ -r "$config" ] || { echo "install: config.env unreadable: '$config'" >&2; exit 1; }
+email="$(sed -n 's/^AGENT_EMAIL=//p' "$config" | tail -1)"
+[ -n "$email" ] || { echo "install: $config sets no AGENT_EMAIL" >&2; exit 1; }
+if ! git -c hook.probe.event=commit-msg -c hook.probe.command=true hook list commit-msg >/dev/null 2>&1; then
+  echo "install: $(git --version) has no config hooks (2.54 or later): the hook is NOT installed" >&2
+  exit 1
+fi
+hook="$(cd "$(dirname "$0")" && pwd)/commit-msg"
+git config --global --replace-all hook.session-trailer.event commit-msg
+git config --global --replace-all hook.session-trailer.command "AGENT_EMAIL='$email' '$hook'"
+git hook list --show-scope commit-msg
