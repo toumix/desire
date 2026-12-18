@@ -1,17 +1,23 @@
 #!/bin/sh
 # Installs hooks/commit-msg for every repository on this machine, as a git config
-# hook (git 2.54 or later) that runs beside each repository's own hooks.
+# hook (git 2.54 or later) that runs beside each repository's own hooks. The hook is
+# copied to ~/.config/desire/, so moving or deleting this clone does not break commits;
+# rerun this after the hook changes.
 # Usage: hooks/install <MEMORY_REPO clone>/config.env
 set -eu
 config="${1:-${AGENTS_CONFIG:-}}"
 [ -n "$config" ] && [ -r "$config" ] || { echo "install: config.env unreadable: '$config'" >&2; exit 1; }
-email="$(sed -n 's/^AGENT_EMAIL=//p' "$config" | tail -1)"
+email="$(sed -n 's/^AGENT_EMAIL=//p' "$config" | tail -1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 [ -n "$email" ] || { echo "install: $config sets no AGENT_EMAIL" >&2; exit 1; }
 if ! git -c hook.probe.event=commit-msg -c hook.probe.command=true hook list commit-msg >/dev/null 2>&1; then
   echo "install: $(git --version) has no config hooks (2.54 or later): the hook is NOT installed" >&2
   exit 1
 fi
-hook="$(cd "$(dirname "$0")" && pwd)/commit-msg"
+mkdir -p "$HOME/.config/desire"
+cp "$(dirname "$0")/commit-msg" "$HOME/.config/desire/commit-msg"
+chmod +x "$HOME/.config/desire/commit-msg"
+git config --global --replace-all desire.agentEmail "$email"
 git config --global --replace-all hook.session-trailer.event commit-msg
-git config --global --replace-all hook.session-trailer.command "AGENT_EMAIL='$email' '$hook'"
+# The shell running the hook expands $HOME; no value is spliced into the command.
+git config --global --replace-all hook.session-trailer.command '"$HOME/.config/desire/commit-msg"'
 git hook list --show-scope commit-msg

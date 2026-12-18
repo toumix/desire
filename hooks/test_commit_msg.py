@@ -50,6 +50,22 @@ class CommitMsg(unittest.TestCase):
     def test_session_line_outside_the_trailer_block_does_not_count(self):
         self.assertFalse(self.commit(f"subject\n\n{SESSION}\n\nA closing paragraph.")[1])
 
+    def test_placeholder_does_not_name_a_session(self):
+        self.assertFalse(self.commit("subject\n\nAgent-Session: <the session's link or ID>")[1])
+
+    def test_installed_hook_reads_agent_from_config(self):
+        root = pathlib.Path(self.tmp.name)
+        (root / "config.env").write_text(f"AGENT_EMAIL= {AGENT} \n")
+        self.env.update(HOME=str(root), GIT_CONFIG_GLOBAL=str(root / "gitconfig"))
+        del self.env["AGENT_EMAIL"]
+        self.git("config", "--unset", "core.hooksPath")
+        subprocess.run([str(HOOK.parent / "install"), str(root / "config.env")],
+                       env=self.env, capture_output=True, check=True)
+        self.assertTrue((root / ".config" / "desire" / "commit-msg").exists())
+        self.assertFalse(self.commit("subject")[1])
+        self.assertTrue(self.commit("subject\n\n" + SESSION)[1])
+        self.assertTrue(self.commit("subject", "--author", "Human <human@example.com>")[1])
+
     def test_another_author_needs_no_trailer(self):
         self.assertTrue(self.commit("subject", "--author", "Human <human@example.com>")[1])
 

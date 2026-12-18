@@ -1,15 +1,16 @@
 #!/bin/sh
 # Refuses a commit authored by AGENT whose message names no session in a trailer.
-# hooks/install runs it from the global git config with AGENT_EMAIL set; see
-# OPERATIONS.md, Session trailers.
-[ -n "${AGENT_EMAIL:-}" ] || exit 0
+# hooks/install copies it to ~/.config/desire/ and runs it from the global git config;
+# AGENT is read from desire.agentEmail there. See OPERATIONS.md, Session trailers.
+email="${AGENT_EMAIL:-$(git config --get desire.agentEmail)}"
+[ -n "$email" ] || exit 0
 author="$(git var GIT_AUTHOR_IDENT)" || exit 1
 case "$author" in
-  *"<$AGENT_EMAIL>"*) ;;
+  *"<$email>"*) ;;
   *) exit 0 ;;
 esac
-# Only the message's trailer block counts, as git itself parses it.
-if git interpret-trailers --parse "$1" | grep -Eiq '^(Amp-Thread-ID|Agent-Session): *[^ ]'; then
+# Only the message's trailer block counts, as git itself parses it; a placeholder in <> does not.
+if git interpret-trailers --parse "$1" | grep -Eiq '^(Amp-Thread-ID|Agent-Session): *[^ <]'; then
   exit 0
 fi
 if [ -n "${AMP_THREAD_ID:-}" ]; then
@@ -18,7 +19,7 @@ else
   trailer="Agent-Session: <the session's link or ID>"
 fi
 cat >&2 <<EOF
-commit-msg: a commit by $AGENT_EMAIL names the session that made it. Add this trailer:
+commit-msg: a commit by $email names the session that made it. Add this trailer:
   $trailer
 A commit:          git commit --trailer "$trailer" ...
 A stopped merge:   git commit --no-edit --trailer "$trailer"
