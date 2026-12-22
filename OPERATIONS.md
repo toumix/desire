@@ -25,8 +25,9 @@ human account behind it, then their agents'. The list turns a name heard in a se
 handle or member ID to tag, and traces an agent account to the person it acts for. Real names live
 in this private file; DESIRE_REPO is public and names no one.
 
-TEAM lists, comma-separated, the human logins whose comments are
-[team requests](AGENTS.md#team-requests); agent and bot accounts do not count. TEAM_FROM and
+TEAM lists, comma-separated, the logins whose comments are [team requests](AGENTS.md#team-requests):
+people's own logins from OTHERS, and the agent login of an assistant there with no human account.
+An agent acting for a person is not listed. TEAM_FROM and
 TEAM_UNTIL bound when they count, as ISO 8601 times with their offset, both included. With either
 blank there are none. The sweep judges a comment by when it was written, so a request left open at
 the end still reaches USER.
@@ -85,8 +86,10 @@ agents wrote themselves, and only the sweep reads what USER did. It flags every
 APPROVE_EMOJI react from USER on a body or a comment across both endpoints, and every thread where
 USER spoke last — a thread is answered when anyone other than USER has replied since, and which
 agent closed it does not matter. A TEAM login's comment counts as USER's when it is a
-[team request](AGENTS.md#team-requests) by author, item, tag and date; its APPROVE_EMOJI counts
-for nothing, and neither its 👀 nor USER's says received. It reads GitHub with `GITHUB_TOKEN` or
+[team request](AGENTS.md#team-requests) by author, item, the comment before it, tag and date,
+whatever its footer, so a teammate's answer to an older ask of AGENT's is reported. Its
+APPROVE_EMOJI is reported on an item of ours or on AGENT's post inside the window, and neither its
+👀 nor USER's says received. It reads GitHub with `GITHUB_TOKEN` or
 `GH_TOKEN`, and with the token `gh` is signed in with when neither is set.
 
 `--since` reads the comments as a delta; widen the window after a turn runs late or dies. The sweep

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Sweep open PRs and issues for USER signal the pipeline has not acted on:
 bodies and threads where USER spoke last, or a TEAM login inside its window on
-an item of ours or tagging AGENT, APPROVE_EMOJI reacts from USER, the
+an item of ours, right after AGENT or tagging AGENT, APPROVE_EMOJI reacts from
+USER or, on our posts and items, TEAM, the
 issues closed inside the window, MEMORY_REPO's open-PR count, and whether
 every open item of a WORK_REPO that needs one has its `WORK/<owner>/<repo>/<number>.md` note in MEMORY_REPO, and AGENT's commits GitHub does
 not read as verified on the open pull requests of MEMORY_REPO and DESIRE_REPO. A
@@ -172,14 +173,19 @@ def closed_since(repo, since):
                f"{closer.get('login', 'unknown')}: " + issue["html_url"])
 
 
-def approved(repo, kind, target, setup, cache):
-    """Whether USER's APPROVE_EMOJI is on the target. No `since`: a react has no
-    answered state, so a window hides a live approval as readily as an old one,
-    and every approval on a swept target is reported whatever its age."""
-    return any(
-        reaction["user"]["login"] == setup["USER"]
-        for reaction in reactors(
-            repo, kind, target, setup["APPROVE_EMOJI"], cache))
+def approvers(repo, kind, target, setup, cache, near=False):
+    """Who put APPROVE_EMOJI on the target: USER anywhere, a TEAM login inside
+    its window on an item of ours or on AGENT's own post, which is where an
+    ask sits (`near`). No `since`: a react has no answered state, so a window
+    hides a live approval as readily as an old one, and every approval on a
+    swept target is reported whatever its age."""
+    near = near or target["user"]["login"] == setup["AGENT"]
+    return [login for reaction in reactors(
+                repo, kind, target, setup["APPROVE_EMOJI"], cache)
+            for login in [reaction["user"]["login"]]
+            if login == setup["USER"] or (
+                login in setup.get("TEAM", []) and near
+                and in_window(reaction["created_at"], setup))]
 
 
 def seen(repo, kind, target, setup, cache):
@@ -230,15 +236,14 @@ def in_window(written, setup):
 
 def requester(comment, setup, ours=False):
     """Who asked, when `comment` is an instruction this sweep reports: USER
-    always, a TEAM login written inside the window on an item of ours or
-    tagging AGENT, `None` for anyone else and for any post whose footer marks
-    it an agent's, whoever's account it came from. An issue with no
-    description has a `None` body."""
+    unless the footer marks the post an agent's, a TEAM login written inside
+    the window on an item of ours, right after AGENT (both `ours`) or tagging
+    AGENT, `None` for anyone else. A TEAM login's footer does not matter: an
+    assistant on the list posts with one. An issue with no description has a
+    `None` body."""
     login, body = comment["user"]["login"], comment["body"] or ""
-    if agent_footer(body, setup):
-        return None
     if login == setup["USER"]:
-        return login
+        return None if agent_footer(body, setup) else login
     if login not in setup.get("TEAM", []):
         return None
     tag = rf"(?<![\w-])@{re.escape(setup['AGENT'])}(?![\w-])"
@@ -309,15 +314,16 @@ def item(repo, number, setup, since, cache):
     standing order arrives in; once anyone comments, that thread's last word
     answers for it and the body would only report it twice. `asking` decides
     which of the two are still waiting on us; a TEAM login's last word counts
-    as USER's does, within `requester`'s limits."""
+    as USER's does, within `requester`'s limits, and so does a reply right
+    after AGENT's, which is how a teammate answers an ask of ours."""
     findings, waiting, threads = [], [], {}
     body = get(repo, f"issues/{number}")
     ours = (body["user"]["login"] == setup["AGENT"]
             or number in setup.get("ADOPTED_PRS", {}).get(repo, []))
     kind = f"issues/{number}/reactions"
-    if approved(repo, kind, body, setup, cache):
+    for login in approvers(repo, kind, body, setup, cache, ours):
         findings.append(
-            f"#{number} {setup['APPROVE_EMOJI']} from {setup['USER']} on the"
+            f"#{number} {setup['APPROVE_EMOJI']} from {login} on the"
             f" body: {body['html_url']}" + seen(repo, kind, body, setup, cache))
     comments = [(comment, comment.get("in_reply_to_id", comment["id"]), "pulls")
                 for comment in review_comments(repo, number, body)]
@@ -326,18 +332,20 @@ def item(repo, number, setup, since, cache):
     for comment, thread, endpoint in comments:
         threads.setdefault((endpoint, thread), []).append(comment)
         kind = f"{endpoint}/comments/{comment['id']}/reactions"
-        if approved(repo, kind, comment, setup, cache):
+        for login in approvers(repo, kind, comment, setup, cache, ours):
             findings.append(
-                f"#{number} {setup['APPROVE_EMOJI']} from {setup['USER']}:"
+                f"#{number} {setup['APPROVE_EMOJI']} from {login}:"
                 f" {comment['html_url']}"
                 + seen(repo, kind, comment, setup, cache))
     for (endpoint, _), thread in threads.items():
         asked = thread[-1]  # both endpoints list oldest first
+        before = thread[-2] if len(thread) > 1 else body
+        near = ours or before["user"]["login"] == setup["AGENT"]
         kind = f"{endpoint}/comments/{asked['id']}/reactions"
-        flag = asking(repo, kind, asked, setup, since, cache, ours)
+        flag = asking(repo, kind, asked, setup, since, cache, near)
         if flag is not None:
             waiting.append((asked["created_at"], (
-                f"#{number} unanswered {requester(asked, setup, ours)} comment of"
+                f"#{number} unanswered {requester(asked, setup, near)} comment of"
                 f" {asked['created_at'][:10]}: {asked['html_url']}" + flag)))
     kind = f"issues/{number}/reactions"
     flag = None if threads else asking(

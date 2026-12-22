@@ -58,14 +58,14 @@ An item is one open pull request or issue; most rules here are about items.
 
 - **Confirmation of new public library names blocks only the merge.**
 - Pick sensible working names, finish the implementation and open the PR without waiting for naming input.
-- Ask USER to confirm the names in [one comment on the PR](OPERATIONS.md#issues-and-asks). Wait for confirmation before merging.
+- Ask USER to confirm the names in [one comment on the PR](OPERATIONS.md#issues-and-asks). Wait for confirmation, USER’s or a [team request](#team-requests)’s, before merging.
 - Include renames and newly exported or documented modules, classes, functions, methods, arguments and attributes.
 - Exempt names USER chose or a protocol the library declares already supplies.
 
 ### Timed defaults
 
 - A working default cannot settle a pending ask. Silence grants nothing.
-- Only in a next repo, take the recommended default after 48 hours without USER’s word if a later PR can reverse the change.
+- Only in a next repo, take the recommended default after 48 hours without a word from USER or a [team request](#team-requests) if a later PR can reverse the change.
 - This standing grant excludes:
   - upstream work and collaborators’ work;
   - repo or org settings, access, money, publication, visibility and licences;
@@ -74,10 +74,12 @@ An item is one open pull request or issue; most rules here are about items.
 
 ### Team requests
 
-- From TEAM_FROM to TEAM_UNTIL in config.env, a TEAM login’s comment is a team request: on an open item of ours in WORK_REPOS, or tagging AGENT on another open item there.
-- A team request covers follow-ups alone: finishing, fixing, or answering questions and reviews on an open item of ours, or fixing a bug in work we merged.
-- New features, projects and directions wait for USER. So do public names, merges USER’s holds block, lifting holds, money, GPU runs, publication, visibility, licences, repo or org settings, access, irreversible effects and rule changes in DESIRE_REPO or MEMORY_REPO.
-- A team request does not answer an ask to USER. One still open after TEAM_UNTIL waits for USER.
+- From TEAM_FROM to TEAM_UNTIL in config.env, a TEAM login’s comment is a team request: on an open item of ours in WORK_REPOS, right after AGENT’s comment on an open item there, or tagging AGENT on one. So is its APPROVE_EMOJI on an item of ours or on AGENT’s comment.
+- A team request covers follow-ups alone: finishing, fixing, answering or reviewing an open item of ours, or fixing a bug in work we merged. New features, projects and directions wait for USER.
+- Within that scope it decides what this file otherwise leaves to USER: it answers an ask, even one older than TEAM_FROM, confirms public names, lifts or overrides a hold, and authorises compute or an irreversible effect it names. USER’s own answer stands.
+- An assistant on TEAM neither confirms the public names of its own pull requests nor authorises their irreversible effects. Agents may merge its pull requests that a later pull request could reverse, once [merge requirements](#merges-and-holds) pass.
+- Rules stay USER’s: changes to DESIRE_REPO, to MEMORY_REPO’s rules or to config.env, and asks about them.
+- Answer only a comment that asks for something. React 👀 to any other.
 - When a request is out of scope or unclear, say so briefly on the item and leave it for USER.
 - Link the request from every commit, PR and comment it causes, and list each on the day PR.
 
@@ -94,7 +96,7 @@ An item is one open pull request or issue; most rules here are about items.
 
 ### Merges and holds
 
-- Respect USER’s holds. Record a hold in the item’s note the turn you hear it.
+- Respect USER’s holds until USER or a [team request](#team-requests) lifts them. Record a hold in the item’s note the turn you hear it.
 - Before merging another session’s item read its note and every day PR’s comments since its last push. If USER said to leave it, stop and ask USER.
 - [Merge our PRs](OPERATIONS.md#merging) without asking once base protections, required approvals and all expected checks pass and nothing waits on an agent.
 
@@ -113,7 +115,7 @@ An item is one open pull request or issue; most rules here are about items.
 - Measure [drift](OPERATIONS.md#measuring-drift) nightly and merge upstream down nightly without rebasing.
 - After each merge into next `main`, measure every ready PR against it. Name conflicts beyond the changelog on the day PR.
 - Propose small readable slices to reduce drift. Open upstream PRs from upstream `main` only at USER’s request.
-- Other authors bring their own PRs upstream. Agents do not merge them into next.
+- Other authors bring their own PRs upstream. Agents do not merge them into next, except as [Team requests](#team-requests) allow.
 - Fix [open next bugs](OPERATIONS.md#bugs-in-a-next-repo) there without asking, whoever reported them.
 - Leave existing fixes and unanswered asks from either installation alone.
 - Ask once on the issue for other design decisions. For names, follow [Public names](#public-names).

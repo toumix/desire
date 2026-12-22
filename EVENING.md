@@ -26,7 +26,7 @@ and keeps everything else moving. It runs these steps in order:
 
    USER's explicit orders come first, then each ready pull request into next `main` that conflicts
    with it beyond the changelog, which it merges `main` into and whose new checks it reads, then
-   the asks that are due, then the next repos' bugs that
+   the asks a team request answered, then those that are due, then the next repos' bugs that
    need no decision before implementation ([`OPERATIONS.md`](OPERATIONS.md#bugs-in-a-next-repo)), oldest first, then
    the items closest to done. Sub-agents take items in parallel when the board shows no collision
    between them; colliding items go one after the other, in the forced merge order. A bug that
