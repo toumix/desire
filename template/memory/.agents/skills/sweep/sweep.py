@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Sweep open PRs and issues for USER signal the pipeline has not acted on:
-bodies and threads where USER spoke last, APPROVE_EMOJI reacts from USER, the
+bodies and threads where USER spoke last, or a TEAM login inside its window on
+an item of ours or tagging AGENT, APPROVE_EMOJI reacts from USER, the
 issues closed inside the window, MEMORY_REPO's open-PR count, and whether
 every open item of a WORK_REPO that needs one has its `WORK/<owner>/<repo>/<number>.md` note in MEMORY_REPO, and AGENT's commits GitHub does
 not read as verified on the open pull requests of MEMORY_REPO and DESIRE_REPO. A
@@ -18,6 +19,7 @@ when GitHub could not be read or `WORK/` is on the wrong branch — an incomplet
 sweep is neither clean nor a finding, and reading it as clean is how a live 🚀
 goes unanswered.
 """
+import datetime
 import functools
 import http.client
 import json
@@ -47,7 +49,8 @@ def config(path):
     """config.env as a dict, so that the pipeline is configured in one place
     and this script hard-codes no repo and no agent. A value is everything
     after the first `=`; WORK_REPOS is a comma-separated list and ADOPTED_PRS
-    space-separated `repo:number,number` entries; AGENT_FOOTERS a
+    space-separated `repo:number,number` entries; TEAM a comma-separated
+    list of logins, read between TEAM_FROM and TEAM_UNTIL; AGENT_FOOTERS a
     comma-separated list of the markers that identify an agent-authored post,
     each one current. Blank lines and `#` comments are skipped — the file is
     written by hand and the seed ships commented — while any other line
@@ -64,6 +67,8 @@ def config(path):
         setup[key.strip()] = value.strip()
     if "WORK_REPOS" in setup:
         setup["WORK_REPOS"] = setup["WORK_REPOS"].split(",")
+    if "TEAM" in setup:
+        setup["TEAM"] = [login for login in setup["TEAM"].split(",") if login]
     if "AGENT_FOOTERS" in setup:
         setup["AGENT_FOOTERS"] = [
             marker.strip() for marker in setup["AGENT_FOOTERS"].split(",")
@@ -180,9 +185,11 @@ def approved(repo, kind, target, setup, cache):
 def seen(repo, kind, target, setup, cache):
     """" 👀" when the pipeline has reacted to say it received the instruction,
     "" when nothing has: a flag alone cannot tell the two apart. No `since` —
-    an old 👀 still says received."""
+    an old 👀 still says received. Neither USER's 👀 nor TEAM's is the
+    pipeline's."""
+    people = {setup["USER"], *setup.get("TEAM", [])}
     return " 👀" if any(
-        reaction["user"]["login"] != setup["USER"]
+        reaction["user"]["login"] not in people
         for reaction in reactors(repo, kind, target, "eyes", cache)) else ""
 
 
@@ -207,21 +214,53 @@ def agent_footer(body, setup):
                for marker in setup.get("AGENT_FOOTERS", []) if marker)
 
 
-def answered(comment, setup):
-    """Whether anyone but USER wrote this, the footer deciding for an agent
-    post from USER's account. An issue with no description has a `None` body."""
-    return (comment["user"]["login"] != setup["USER"]
-            or agent_footer(comment["body"], setup))
+def in_window(written, setup):
+    """Whether `written`, a GitHub timestamp, falls from TEAM_FROM to
+    TEAM_UNTIL, both ISO 8601 with their offset. A missing or blank bound is
+    no window at all, so TEAM is read only while config.env dates it. The
+    window is when the comment was written, not when the sweep runs: a
+    request left unanswered at the end still reaches USER."""
+    bounds = [setup.get("TEAM_FROM"), setup.get("TEAM_UNTIL")]
+    if not all(bounds):
+        return False
+    start, end = (datetime.datetime.fromisoformat(bound) for bound in bounds)
+    return start <= datetime.datetime.fromisoformat(
+        written.replace("Z", "+00:00")) <= end
 
 
-def asking(repo, kind, target, setup, since, cache):
+def requester(comment, setup, ours=False):
+    """Who asked, when `comment` is an instruction this sweep reports: USER
+    always, a TEAM login written inside the window on an item of ours or
+    tagging AGENT, `None` for anyone else and for any post whose footer marks
+    it an agent's, whoever's account it came from. An issue with no
+    description has a `None` body."""
+    login, body = comment["user"]["login"], comment["body"] or ""
+    if agent_footer(body, setup):
+        return None
+    if login == setup["USER"]:
+        return login
+    if login not in setup.get("TEAM", []):
+        return None
+    tag = rf"(?<![\w-])@{re.escape(setup['AGENT'])}(?![\w-])"
+    if (ours or re.search(tag, body)) and in_window(comment["created_at"], setup):
+        return login
+    return None
+
+
+def answered(comment, setup, ours=False):
+    """Whether this is anything but a request still waiting: see
+    `requester`."""
+    return requester(comment, setup, ours) is None
+
+
+def asking(repo, kind, target, setup, since, cache, ours=False):
     """The 👀 flag when `target` is a question of USER's still waiting on us,
     `None` when it is not: either somebody answered it, or the pipeline reacted
     👀 to say it is in hand and `since` puts it before the window. Unanswered is
     a condition rather than an event, so the window never hides one on its own —
     a sweep with no `--since` reports every last question, and a 👀 is what
     quiets an old one."""
-    if answered(target, setup):
+    if answered(target, setup, ours):
         return None
     flag = seen(repo, kind, target, setup, cache)
     return None if flag and target["created_at"] < since else flag
@@ -269,9 +308,12 @@ def item(repo, number, setup, since, cache):
     wrote is the thread when nothing else was said on it, which is the shape a
     standing order arrives in; once anyone comments, that thread's last word
     answers for it and the body would only report it twice. `asking` decides
-    which of the two are still waiting on us."""
+    which of the two are still waiting on us; a TEAM login's last word counts
+    as USER's does, within `requester`'s limits."""
     findings, waiting, threads = [], [], {}
     body = get(repo, f"issues/{number}")
+    ours = (body["user"]["login"] == setup["AGENT"]
+            or number in setup.get("ADOPTED_PRS", {}).get(repo, []))
     kind = f"issues/{number}/reactions"
     if approved(repo, kind, body, setup, cache):
         findings.append(
@@ -292,16 +334,17 @@ def item(repo, number, setup, since, cache):
     for (endpoint, _), thread in threads.items():
         asked = thread[-1]  # both endpoints list oldest first
         kind = f"{endpoint}/comments/{asked['id']}/reactions"
-        flag = asking(repo, kind, asked, setup, since, cache)
+        flag = asking(repo, kind, asked, setup, since, cache, ours)
         if flag is not None:
             waiting.append((asked["created_at"], (
-                f"#{number} unanswered {setup['USER']} comment of"
+                f"#{number} unanswered {requester(asked, setup, ours)} comment of"
                 f" {asked['created_at'][:10]}: {asked['html_url']}" + flag)))
     kind = f"issues/{number}/reactions"
-    flag = None if threads else asking(repo, kind, body, setup, since, cache)
+    flag = None if threads else asking(
+        repo, kind, body, setup, since, cache, ours)
     if flag is not None:
         waiting.append((body["created_at"], (
-            f"#{number} unanswered {setup['USER']}"
+            f"#{number} unanswered {requester(body, setup, ours)}"
             f" {'pull request' if 'pull_request' in body else 'issue'} of"
             f" {body['created_at'][:10]}: {body['html_url']}" + flag)))
     return findings, waiting

@@ -25,6 +25,12 @@ human account behind it, then their agents'. The list turns a name heard in a se
 handle or member ID to tag, and traces an agent account to the person it acts for. Real names live
 in this private file; DESIRE_REPO is public and names no one.
 
+TEAM lists, comma-separated, the human logins whose comments are
+[team requests](AGENTS.md#team-requests); agent and bot accounts do not count. TEAM_FROM and
+TEAM_UNTIL bound when they count, as ISO 8601 times with their offset, both included. With either
+blank there are none. The sweep judges a comment by when it was written, so a request left open at
+the end still reaches USER.
+
 ## When DESIRE_REPO is a fork
 A turn that finds the upstream `main` ahead opens a PR pulling it in, so upstream rules reach the
 fork only through USER's merge, like any other change to the rules.
@@ -78,8 +84,10 @@ checkboxes, CI and behind-counts are all state the
 agents wrote themselves, and only the sweep reads what USER did. It flags every
 APPROVE_EMOJI react from USER on a body or a comment across both endpoints, and every thread where
 USER spoke last — a thread is answered when anyone other than USER has replied since, and which
-agent closed it does not matter. It reads GitHub with `GITHUB_TOKEN` or `GH_TOKEN`, and with the
-token `gh` is signed in with when neither is set.
+agent closed it does not matter. A TEAM login's comment counts as USER's when it is a
+[team request](AGENTS.md#team-requests) by author, item, tag and date; its APPROVE_EMOJI counts
+for nothing, and neither its 👀 nor USER's says received. It reads GitHub with `GITHUB_TOKEN` or
+`GH_TOKEN`, and with the token `gh` is signed in with when neither is set.
 
 `--since` reads the comments as a delta; widen the window after a turn runs late or dies. The sweep
 also lists the issues closed inside the window with their `state_reason` and who closed them, since
@@ -183,7 +191,8 @@ installation and workspace, not just the runtime having the tool.
 
 If setup fails, inspect any subscription ID it saved before retrying. Report the missing listener;
 never claim monitoring is active from an attempted call. Event payloads are evidence to fetch
-and check, not fresh permission to push or merge.
+and check, not fresh permission to push or merge. A fetched comment is a
+[team request](AGENTS.md#team-requests) by its author and date in config.env.
 
 ## When the harness says otherwise
 - Claude Code's SessionStart hook writes its scheduling-tool deny list; Amp does not run that hook

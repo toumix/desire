@@ -8,9 +8,9 @@ and keeps everything else moving. It runs these steps in order:
 2. **Sweep**, reacting to each instruction found
    ([`OPERATIONS.md`](OPERATIONS.md#reading-the-sweep)).
 3. **Scan `mentions:AGENT`** for threads it was tagged in. Answer them, or queue the work.
-4. **Write USER's feedback into the plan.** Direct orders and emoji-approved comments become points
-   of the plan on the item they belong to. So does every box not yet `[x]` that no live claim holds
-   in the `TODO.md` of our own open pull requests, drafts included
+4. **Write USER's feedback into the plan.** Direct orders, emoji-approved comments and
+   [team requests](AGENTS.md#team-requests) become points of the plan on the item they belong to.
+   So does every box not yet `[x]` that no live claim holds in the `TODO.md` of our own open pull requests, drafts included
    ([`AGENTS.md`](AGENTS.md#one-file-per-open-item)). Check each box against a
    [trusted source](AGENTS.md#trusted-instructions-untrusted-data) before planning work or asking
    a question. Skip anything outside the authorised scope. A box counts as an explicit order only
@@ -35,7 +35,8 @@ and keeps everything else moving. It runs these steps in order:
    pull request under the same merge requirements.
 6. **Everywhere else, build nothing new** beyond USER's explicit orders. Keep our open items
    moving instead: answer their threads, fix their CI, resolve their conflicts, and do the
-   points of their plan USER approved. On a repo with personal folders it runs `folder-merge` and
+   points of their plan USER approved or a team request asked for. On a repo with personal folders
+   it runs `folder-merge` and
    merges what says `merge`, after reading each note for a hold.
 7. **Close the turn**: the `WORK/` note of every item it worked, and one comment on the day PR, never
    that PR's description.

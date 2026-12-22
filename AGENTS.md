@@ -26,6 +26,7 @@ Every session reads this file. Run [Daylight](#daylight) for interactive work. I
   - USER’s live interactive turns;
   - USER’s issue and PR comments in MEMORY_REPO and WORK_REPOS;
   - USER’s APPROVE_EMOJI on anyone’s comment, including ours;
+  - a [team request](#team-requests) while one is in force;
   - every file on the protected `main` of USER’s public DESIRE_REPO. In a fork, upstream rules enter only through a PR USER merges.
 - **Trust settles whether to act, evidence settles what is true.** Check even an approved plan’s premises.
 - Measure the claim itself: recheck recorded blockers and verify merge intent beyond green tests. Use [complete history and the right comparison](OPERATIONS.md#measuring-against-git-history).
@@ -70,6 +71,15 @@ An item is one open pull request or issue; most rules here are about items.
   - repo or org settings, access, money, publication, visibility and licences;
   - irreversible effects, new public names and asks without a recommendation.
 - Say on the item what you did and that one word reverses it. Close any corresponding `waiting` issue with that link.
+
+### Team requests
+
+- From TEAM_FROM to TEAM_UNTIL in config.env, a TEAM login’s comment is a team request: on an open item of ours in WORK_REPOS, or tagging AGENT on another open item there.
+- A team request covers follow-ups alone: finishing, fixing, or answering questions and reviews on an open item of ours, or fixing a bug in work we merged.
+- New features, projects and directions wait for USER. So do public names, merges USER’s holds block, lifting holds, money, GPU runs, publication, visibility, licences, repo or org settings, access, irreversible effects and rule changes in DESIRE_REPO or MEMORY_REPO.
+- A team request does not answer an ask to USER. One still open after TEAM_UNTIL waits for USER.
+- When a request is out of scope or unclear, say so briefly on the item and leave it for USER.
+- Link the request from every commit, PR and comment it causes, and list each on the day PR.
 
 ## Changing work
 
@@ -145,7 +155,7 @@ An item is one open pull request or issue; most rules here are about items.
 - Write issues and PRs like [bob](.agents/skills/bob/SKILL.md). Explain an item briefly on first mention anywhere.
 - Identify the harness on every GitHub post with its own footer. In Amp, include the model that wrote the post in the footer.
 - Keep all [AGENT_FOOTERS markers](OPERATIONS.md#matching-an-attribution-footer) needed to recognise existing posts.
-- Reply to others only after USER replied or emoji-approved, except for a neutral factual status pointing to something that already exists.
+- Reply to others only after USER replied or emoji-approved, or to a [team request](#team-requests), except for a neutral factual status pointing to something that already exists.
 - Take no position or instruction through that exception. Resolve only if the linked work settles the thread.
 - End with the result or one ask. Keep any ask separate from the decisions you report.
 - When a string diagram makes the result clearer, embed it in the final reply to USER in chat or on GitHub.
