@@ -135,7 +135,7 @@ An item is one open pull request or issue; most rules here are about items.
 
 ### One file per open item
 
-- Every turn updates `WORK/<owner>/<repo>/<number>.md` for every item touched. Cover our PRs and every item cited by a note.
+- Every turn updates `WORK/<owner>/<repo>/<number>.md` for every item touched. Cover our issues and PRs and every item cited by a note.
 - Follow the [template](template/memory/WORK/TEMPLATE.md) for intent, dependencies, collisions and recent turns.
 - Read state, checks and sizes live.
 - Delete the note the turn you see the item closed or merged. See [WORK notes](OPERATIONS.md#work-notes).

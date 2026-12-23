@@ -379,13 +379,14 @@ def cited(texts, repo=None, bare=True):
 
 
 def required(repo, items, texts, setup):
-    """The open items that must carry a note: our own pull requests — AGENT
-    opened it or ADOPTED_PRS lists it — and every open item an existing note
-    cites. Someone else's pull request earns a note by colliding with ours or
-    by an agent working on it, never by merely being open."""
+    """The open items that must carry a note: our own issues and pull requests
+    — AGENT opened it or ADOPTED_PRS lists it — and every open item an
+    existing note cites. Someone else's item earns a note by colliding with
+    ours or by an agent working on it, never by merely being open."""
     adopted = setup.get("ADOPTED_PRS", {}).get(repo, [])
-    ours = {item["number"] for item in items if "pull_request" in item and (
-        item["user"]["login"] == setup["AGENT"] or item["number"] in adopted)}
+    ours = {item["number"] for item in items
+            if item["user"]["login"] == setup["AGENT"]
+            or item["number"] in adopted}
     name = repo.split("/")[-1]
     bare = [r.split("/")[-1] for r in setup.get("WORK_REPOS", [])].count(name) <= 1
     return ours | (cited(texts, repo, bare) & {item["number"] for item in items})
@@ -433,8 +434,8 @@ def on_day_branch(root, setup):
 def uncharted(repo, setup, cache):
     """What `WORK/<owner>/<repo>/` and the repo's open items say about each other.
 
-    A note is **required** for each of our own open pull requests and for
-    every open item an existing note cites — forming a view on one item is
+    A note is **required** for each of our own open issues and pull requests
+    and for every open item an existing note cites — forming a view on one item is
     what pulls in what it references. Every other open item is printed as
     context and does not make the sweep dirty: a note that only restated
     GitHub would be a copy of it, and copies go stale.
