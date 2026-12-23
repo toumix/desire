@@ -181,18 +181,18 @@ def closed_since(repo, since):
                f"{closer.get('login', 'unknown')}: " + issue["html_url"])
 
 
-def approvers(repo, kind, target, setup, cache, near=False):
+def approvers(repo, kind, target, setup, cache, near=False, scope=True):
     """Who put APPROVE_EMOJI on the target: USER anywhere, a TEAM login inside
     its window on an item of ours or on AGENT's own post, which is where an
     ask sits (`near`). No `since`: a react has no answered state, so a window
     hides a live approval as readily as an old one, and every approval on a
     swept target is reported whatever its age."""
-    near = near or target["user"]["login"] == setup["AGENT"]
+    near = near or agents(target, setup)
     return [login for reaction in reactors(
                 repo, kind, target, setup["APPROVE_EMOJI"], cache)
             for login in [reaction["user"]["login"]]
             if login == setup["USER"] or (
-                on_team(login, setup) and near
+                scope and on_team(login, setup) and near
                 and in_window(reaction["created_at"], setup))]
 
 
@@ -277,17 +277,26 @@ def caveat(login, setup):
     return note
 
 
-def requester(comment, setup, ours=False):
+def agents(post, setup):
+    """Whether AGENT wrote `post`: from its own account, or from USER's with a
+    configured footer."""
+    login = post["user"]["login"]
+    return login == setup["AGENT"] or (
+        login == setup["USER"] and agent_footer(post["body"], setup))
+
+
+def requester(comment, setup, ours=False, scope=True):
     """Who asked, when `comment` is an instruction this sweep reports: USER
     unless the footer marks the post an agent's, a TEAM login written inside
     the window on an item of ours, right after AGENT (both `ours`) or tagging
-    AGENT, `None` for anyone else. A TEAM login's footer does not matter: an
+    AGENT, and only on an open item of WORK_REPOS (`scope`), `None` for
+    anyone else. A TEAM login's footer does not matter: an
     assistant on the list posts with one. An issue with no description has a
     `None` body."""
     login, body = comment["user"]["login"], comment["body"] or ""
     if login == setup["USER"]:
         return None if agent_footer(body, setup) else login
-    if not on_team(login, setup):
+    if not scope or not on_team(login, setup):
         return None
     tag = rf"(?<![\w-])@{re.escape(setup['AGENT'])}(?![\w-])"
     if (ours or re.search(tag, body, re.IGNORECASE)) and in_window(
@@ -296,20 +305,20 @@ def requester(comment, setup, ours=False):
     return None
 
 
-def answered(comment, setup, ours=False):
+def answered(comment, setup, ours=False, scope=True):
     """Whether this is anything but a request still waiting: see
     `requester`."""
-    return requester(comment, setup, ours) is None
+    return requester(comment, setup, ours, scope) is None
 
 
-def asking(repo, kind, target, setup, since, cache, ours=False):
+def asking(repo, kind, target, setup, since, cache, ours=False, scope=True):
     """The 👀 flag when `target` is a question of USER's still waiting on us,
     `None` when it is not: either somebody answered it, or the pipeline reacted
     👀 to say it is in hand and `since` puts it before the window. Unanswered is
     a condition rather than an event, so the window never hides one on its own —
     a sweep with no `--since` reports every last question, and a 👀 is what
     quiets an old one."""
-    if answered(target, setup, ours):
+    if answered(target, setup, ours, scope):
         return None
     flag = seen(repo, kind, target, setup, cache)
     return None if flag and target["created_at"] < since else flag
@@ -362,10 +371,12 @@ def item(repo, number, setup, since, cache):
     after AGENT's, which is how a teammate answers an ask of ours."""
     findings, waiting, threads = [], [], {}
     body = get(repo, f"issues/{number}")
+    scope = (repo in setup.get("WORK_REPOS", [])
+             and body.get("state", "open") == "open")
     ours = (body["user"]["login"] == setup["AGENT"]
             or number in setup.get("ADOPTED_PRS", {}).get(repo, []))
     kind = f"issues/{number}/reactions"
-    for login in approvers(repo, kind, body, setup, cache, ours):
+    for login in approvers(repo, kind, body, setup, cache, ours, scope):
         findings.append(
             f"#{number} {setup['APPROVE_EMOJI']} from {login} on the"
             f" body: {body['html_url']}" + caveat(login, setup)
@@ -377,7 +388,7 @@ def item(repo, number, setup, since, cache):
     for comment, thread, endpoint in comments:
         threads.setdefault((endpoint, thread), []).append(comment)
         kind = f"{endpoint}/comments/{comment['id']}/reactions"
-        for login in approvers(repo, kind, comment, setup, cache, ours):
+        for login in approvers(repo, kind, comment, setup, cache, ours, scope):
             findings.append(
                 f"#{number} {setup['APPROVE_EMOJI']} from {login}:"
                 f" {comment['html_url']}" + caveat(login, setup)
@@ -385,20 +396,20 @@ def item(repo, number, setup, since, cache):
     for (endpoint, _), thread in threads.items():
         asked = thread[-1]  # both endpoints list oldest first
         before = thread[-2] if len(thread) > 1 else body
-        near = ours or before["user"]["login"] == setup["AGENT"]
+        near = ours or agents(before, setup)
         kind = f"{endpoint}/comments/{asked['id']}/reactions"
-        flag = asking(repo, kind, asked, setup, since, cache, near)
+        flag = asking(repo, kind, asked, setup, since, cache, near, scope)
         if flag is not None:
-            who = requester(asked, setup, near)
+            who = requester(asked, setup, near, scope)
             waiting.append((asked["created_at"], (
                 f"#{number} unanswered {who} comment of"
                 f" {asked['created_at'][:10]}: {asked['html_url']}"
                 + caveat(who, setup) + flag)))
     kind = f"issues/{number}/reactions"
     flag = None if threads else asking(
-        repo, kind, body, setup, since, cache, ours)
+        repo, kind, body, setup, since, cache, ours, scope)
     if flag is not None:
-        who = requester(body, setup, ours)
+        who = requester(body, setup, ours, scope)
         waiting.append((body["created_at"], (
             f"#{number} unanswered {who}"
             f" {'pull request' if 'pull_request' in body else 'issue'} of"
