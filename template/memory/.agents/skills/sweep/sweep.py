@@ -51,7 +51,8 @@ def config(path):
     and this script hard-codes no repo and no agent. A value is everything
     after the first `=`; WORK_REPOS is a comma-separated list and ADOPTED_PRS
     space-separated `repo:number,number` entries; TEAM a comma-separated
-    list of logins, read between TEAM_FROM and TEAM_UNTIL; AGENT_FOOTERS a
+    list of logins, read between TEAM_FROM and TEAM_UNTIL, which must carry
+    an offset and come in order, else this raises; AGENT_FOOTERS a
     comma-separated list of the markers that identify an agent-authored post,
     each one current. Blank lines and `#` comments are skipped — the file is
     written by hand and the seed ships commented — while any other line
@@ -69,7 +70,14 @@ def config(path):
     if "WORK_REPOS" in setup:
         setup["WORK_REPOS"] = setup["WORK_REPOS"].split(",")
     if "TEAM" in setup:
-        setup["TEAM"] = [login for login in setup["TEAM"].split(",") if login]
+        setup["TEAM"] = [login.strip() for login in setup["TEAM"].split(",")
+                         if login.strip()]
+    bounds = [setup.get(key) for key in ("TEAM_FROM", "TEAM_UNTIL")]
+    if all(bounds):
+        start, end = (datetime.datetime.fromisoformat(bound) for bound in bounds)
+        if start.tzinfo is None or end.tzinfo is None or start > end:
+            raise ValueError("config.env: TEAM_FROM and TEAM_UNTIL need an"
+                             " offset each, TEAM_FROM first")
     if "AGENT_FOOTERS" in setup:
         setup["AGENT_FOOTERS"] = [
             marker.strip() for marker in setup["AGENT_FOOTERS"].split(",")
@@ -184,7 +192,7 @@ def approvers(repo, kind, target, setup, cache, near=False):
                 repo, kind, target, setup["APPROVE_EMOJI"], cache)
             for login in [reaction["user"]["login"]]
             if login == setup["USER"] or (
-                login in setup.get("TEAM", []) and near
+                on_team(login, setup) and near
                 and in_window(reaction["created_at"], setup))]
 
 
@@ -193,9 +201,9 @@ def seen(repo, kind, target, setup, cache):
     "" when nothing has: a flag alone cannot tell the two apart. No `since` —
     an old 👀 still says received. Neither USER's 👀 nor TEAM's is the
     pipeline's."""
-    people = {setup["USER"], *setup.get("TEAM", [])}
     return " 👀" if any(
-        reaction["user"]["login"] not in people
+        reaction["user"]["login"] != setup["USER"]
+        and not on_team(reaction["user"]["login"], setup)
         for reaction in reactors(repo, kind, target, "eyes", cache)) else ""
 
 
@@ -220,18 +228,26 @@ def agent_footer(body, setup):
                for marker in setup.get("AGENT_FOOTERS", []) if marker)
 
 
-def in_window(written, setup):
+def in_window(written, setup, edited=None):
     """Whether `written`, a GitHub timestamp, falls from TEAM_FROM to
-    TEAM_UNTIL, both ISO 8601 with their offset. A missing or blank bound is
-    no window at all, so TEAM is read only while config.env dates it. The
-    window is when the comment was written, not when the sweep runs: a
-    request left unanswered at the end still reaches USER."""
+    TEAM_UNTIL, both ISO 8601 with their offset, and `edited`, when given, no
+    later. A missing or blank bound is no window at all, so TEAM is read only
+    while config.env dates it. The window is when the comment was written,
+    not when the sweep runs: a request left unanswered at the end still
+    reaches USER, while a text changed after the end is not a request."""
     bounds = [setup.get("TEAM_FROM"), setup.get("TEAM_UNTIL")]
     if not all(bounds):
         return False
     start, end = (datetime.datetime.fromisoformat(bound) for bound in bounds)
-    return start <= datetime.datetime.fromisoformat(
-        written.replace("Z", "+00:00")) <= end
+    first, last = (datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                   for stamp in (written, edited or written))
+    return start <= first and last <= end
+
+
+def on_team(login, setup):
+    """Whether `login` is on TEAM, which GitHub's logins are whatever the case."""
+    return login.casefold() in {
+        member.casefold() for member in setup.get("TEAM", [])}
 
 
 def requester(comment, setup, ours=False):
@@ -244,10 +260,11 @@ def requester(comment, setup, ours=False):
     login, body = comment["user"]["login"], comment["body"] or ""
     if login == setup["USER"]:
         return None if agent_footer(body, setup) else login
-    if login not in setup.get("TEAM", []):
+    if not on_team(login, setup):
         return None
     tag = rf"(?<![\w-])@{re.escape(setup['AGENT'])}(?![\w-])"
-    if (ours or re.search(tag, body)) and in_window(comment["created_at"], setup):
+    if (ours or re.search(tag, body, re.IGNORECASE)) and in_window(
+            comment["created_at"], setup, comment.get("updated_at")):
         return login
     return None
 
@@ -557,7 +574,7 @@ def main(arguments):
               file=sys.stderr)
         return 2
     except (OSError, http.client.HTTPException,
-            subprocess.SubprocessError) as error:
+            subprocess.SubprocessError, ValueError) as error:
         print(f"{arguments[0]}: unreadable (GitHub or a local file), the sweep is incomplete and"
               f" says nothing about this repo: {error}", file=sys.stderr)
         return 2

@@ -657,6 +657,11 @@ class Incomplete(unittest.TestCase):
                 self.assertEqual(sweep.main(["owner/repo"]), 2)
 
 
+def mock_env(**values):
+    from unittest import mock
+    return mock.patch.dict(os.environ, values)
+
+
 class Team(unittest.TestCase):
     """A TEAM login's last word waits on us like USER's, but only inside its
     window and on an item of ours, right after AGENT or tagging AGENT; its
@@ -732,6 +737,37 @@ class Team(unittest.TestCase):
                       "2026-12-10T09:00:00Z"),
             ("mate", "the second", "2027-01-02T09:00:00Z"))
         self.assertEqual(waiting, ["#7 unanswered mate comment of 2027-01-02: c2"])
+
+    def test_logins_and_tags_match_whatever_their_case_and_spacing(self):
+        path = pathlib.Path(tempfile.mkdtemp()) / "config.env"
+        path.write_text("TEAM=mate, Helper\n")
+        self.setup["TEAM"] = sweep.config(path)["TEAM"]
+        when = self.INSIDE
+        self.assertEqual(len(self.sweep("bot", ("helper", "rerun", when))[1]), 1)
+        self.assertEqual(len(self.sweep(
+            "other", ("Mate", "@Bot fix it", when))[1]), 1)
+
+    def test_an_edit_after_the_window_is_no_request(self):
+        _, waiting = self.sweep("bot", ("mate", "fix it", self.INSIDE))
+        self.assertEqual(len(waiting), 1)
+        paths = {"issues/7": sweep.get("o/r", "issues/7"),
+                 "issues/7/comments": [dict(
+                     sweep.get("o/r", "issues/7/comments")[0],
+                     updated_at="2027-01-20T09:00:00Z")]}
+        sweep.get = lambda repo, path: paths[path]
+        self.assertEqual(sweep.item("o/r", 7, self.setup, "", {})[1], [])
+
+    def test_a_bound_without_offset_or_out_of_order_is_incomplete(self):
+        path = pathlib.Path(tempfile.mkdtemp()) / "config.env"
+        for bounds in (("2026-12-24", "2027-01-15T23:59:59+01:00"),
+                       ("2027-01-15T00:00:00+01:00", "2026-12-24T00:00:00+01:00")):
+            with self.subTest(bounds=bounds):
+                path.write_text("TEAM=mate\nTEAM_FROM=%s\nTEAM_UNTIL=%s\n" % bounds)
+                with self.assertRaises(ValueError):
+                    sweep.config(path)
+                with mock_env(AGENTS_CONFIG=str(path)), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(sweep.main(["owner/repo"]), 2)
 
     def test_no_dates_reads_no_team(self):
         del self.setup["TEAM_UNTIL"]
