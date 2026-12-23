@@ -250,6 +250,33 @@ def on_team(login, setup):
         member.casefold() for member in setup.get("TEAM", [])}
 
 
+def now():
+    """The time a sweep runs, a function so that the tests can fix it."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def assistants(setup):
+    """The logins OTHERS lists for an assistant, one whose own login is
+    empty: `<Name>:<Slack ID>:,<agent login>...`."""
+    return {login.casefold() for entry in setup.get("OTHERS", "").split()
+            for logins in [entry.split(":", 2)[-1].split(",")]
+            if len(entry.split(":", 2)) == 3 and not logins[0]
+            for login in logins[1:] if login}
+
+
+def caveat(login, setup):
+    """What a team line must say beside who wrote it: that an assistant asks
+    for reversible follow-ups only, and that after TEAM_UNTIL a request is
+    reported to USER rather than acted on. Nothing for USER."""
+    if login == setup["USER"]:
+        return ""
+    note = (" (assistant: reversible follow-ups only)"
+            if login.casefold() in assistants(setup) else "")
+    if now() > datetime.datetime.fromisoformat(setup["TEAM_UNTIL"]):
+        note += " (after TEAM_UNTIL: report to USER, do not act)"
+    return note
+
+
 def requester(comment, setup, ours=False):
     """Who asked, when `comment` is an instruction this sweep reports: USER
     unless the footer marks the post an agent's, a TEAM login written inside
@@ -341,7 +368,8 @@ def item(repo, number, setup, since, cache):
     for login in approvers(repo, kind, body, setup, cache, ours):
         findings.append(
             f"#{number} {setup['APPROVE_EMOJI']} from {login} on the"
-            f" body: {body['html_url']}" + seen(repo, kind, body, setup, cache))
+            f" body: {body['html_url']}" + caveat(login, setup)
+            + seen(repo, kind, body, setup, cache))
     comments = [(comment, comment.get("in_reply_to_id", comment["id"]), "pulls")
                 for comment in review_comments(repo, number, body)]
     comments += [(comment, number, "issues")
@@ -352,7 +380,7 @@ def item(repo, number, setup, since, cache):
         for login in approvers(repo, kind, comment, setup, cache, ours):
             findings.append(
                 f"#{number} {setup['APPROVE_EMOJI']} from {login}:"
-                f" {comment['html_url']}"
+                f" {comment['html_url']}" + caveat(login, setup)
                 + seen(repo, kind, comment, setup, cache))
     for (endpoint, _), thread in threads.items():
         asked = thread[-1]  # both endpoints list oldest first
@@ -361,17 +389,21 @@ def item(repo, number, setup, since, cache):
         kind = f"{endpoint}/comments/{asked['id']}/reactions"
         flag = asking(repo, kind, asked, setup, since, cache, near)
         if flag is not None:
+            who = requester(asked, setup, near)
             waiting.append((asked["created_at"], (
-                f"#{number} unanswered {requester(asked, setup, near)} comment of"
-                f" {asked['created_at'][:10]}: {asked['html_url']}" + flag)))
+                f"#{number} unanswered {who} comment of"
+                f" {asked['created_at'][:10]}: {asked['html_url']}"
+                + caveat(who, setup) + flag)))
     kind = f"issues/{number}/reactions"
     flag = None if threads else asking(
         repo, kind, body, setup, since, cache, ours)
     if flag is not None:
+        who = requester(body, setup, ours)
         waiting.append((body["created_at"], (
-            f"#{number} unanswered {requester(body, setup, ours)}"
+            f"#{number} unanswered {who}"
             f" {'pull request' if 'pull_request' in body else 'issue'} of"
-            f" {body['created_at'][:10]}: {body['html_url']}" + flag)))
+            f" {body['created_at'][:10]}: {body['html_url']}"
+            + caveat(who, setup) + flag)))
     return findings, waiting
 
 

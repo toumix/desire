@@ -76,8 +76,9 @@ An item is one open pull request or issue; most rules here are about items.
 
 - From TEAM_FROM to TEAM_UNTIL in config.env, a TEAM login’s comment is a team request: on an open item of ours in WORK_REPOS, right after AGENT’s comment on an open item there, or tagging AGENT on one. So is its APPROVE_EMOJI on an item of ours or on AGENT’s comment.
 - A team request covers follow-ups alone: finishing, fixing, answering or reviewing an open item of ours, or fixing a bug in work we merged. New features, projects and directions wait for USER.
-- Within that scope it decides what this file otherwise leaves to USER: it answers an ask, even one older than TEAM_FROM, confirms public names, lifts or overrides a hold, and authorises compute or an irreversible effect it names. USER’s own answer stands.
-- An assistant on TEAM neither confirms the public names of its own pull requests nor authorises their irreversible effects. Agents may merge its pull requests that a later pull request could reverse, once [merge requirements](#merges-and-holds) pass.
+- Within that scope it decides what this file otherwise leaves to USER: it answers an ask, even one older than TEAM_FROM, confirms public names, lifts or overrides a hold, USER’s included, and authorises what it names of compute, repo or org settings, access, visibility, publication, licences and irreversible effects. USER’s own answer to an ask stands.
+- An assistant on TEAM requests reversible follow-ups alone: names, holds and the authorisations above need a person on TEAM. Agents may merge its pull requests that a later pull request could reverse, once [merge requirements](#merges-and-holds) pass.
+- After TEAM_UNTIL, report team requests still open to USER instead of acting on them.
 - Rules stay USER’s: changes to DESIRE_REPO, to MEMORY_REPO’s rules or to config.env, and asks about them.
 - Answer only a comment that asks for something. React 👀 to any other.
 - When a request is out of scope or unclear, say so briefly on the item and leave it for USER.
@@ -97,7 +98,7 @@ An item is one open pull request or issue; most rules here are about items.
 ### Merges and holds
 
 - Respect USER’s holds until USER or a [team request](#team-requests) lifts them. Record a hold in the item’s note the turn you hear it.
-- Before merging another session’s item read its note and every day PR’s comments since its last push. If USER said to leave it, stop and ask USER.
+- Before merging another session’s item read its note and every day PR’s comments since its last push. If USER said to leave it and no team request lifted that, stop and ask USER.
 - [Merge our PRs](OPERATIONS.md#merging) without asking once base protections, required approvals and all expected checks pass and nothing waits on an agent.
 
 ### Follow-up

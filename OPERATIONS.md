@@ -89,7 +89,9 @@ agent closed it does not matter. A TEAM login's comment counts as USER's when it
 [team request](AGENTS.md#team-requests) by author, item, the comment before it, tag and date,
 whatever its footer, so a teammate's answer to an older ask of AGENT's is reported. Its
 APPROVE_EMOJI is reported on an item of ours or on AGENT's post inside the window, and neither its
-👀 nor USER's says received. It reads GitHub with `GITHUB_TOKEN` or
+👀 nor USER's says received. A line from an assistant, a TEAM login that OTHERS lists with no own
+login, is marked as reversible follow-ups only, and every team line after TEAM_UNTIL as one to
+report to USER. It reads GitHub with `GITHUB_TOKEN` or
 `GH_TOKEN`, and with the token `gh` is signed in with when neither is set.
 
 `--since` reads the comments as a delta; widen the window after a turn runs late or dies. The sweep
