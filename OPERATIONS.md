@@ -122,7 +122,7 @@ internal session or thread ID is not a URL and must never be turned into one.
   should outlive it goes into a file or an issue first, a conflict is resolved by merging `main`
   into its branch, and the new day is cut from `main`.
 - If no day PR is open, the turn opens one rather than borrowing whichever branch is open. `sweep.py`
-  names the open day PR. Its description follows MEMORY_REPO's
+  names the open day PR and how its last `Memory lint` run ended. Its description follows MEMORY_REPO's
   `.github/PULL_REQUEST_TEMPLATE.md`, and only 🐦 Birdsong writes it.
 - A file that is a substantial read in its own right, `OTHERS/<person>.md` above all, opens its own
   pull request the first time it is written, titled for the file, so it can be read on its own.
