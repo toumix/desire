@@ -2,8 +2,10 @@
 """Sweep open PRs and issues for USER signal the pipeline has not acted on:
 bodies and threads where USER spoke last, APPROVE_EMOJI reacts from USER, the
 issues closed inside the window, MEMORY_REPO's open-PR count, and whether
-every open item of a WORK_REPO that needs one has its `WORK/<owner>/<repo>/<number>.md` note in MEMORY_REPO, and AGENT's commits GitHub does
-not read as verified on the open pull requests of MEMORY_REPO and DESIRE_REPO. A
+every open item of a WORK_REPO that needs one has its `WORK/<owner>/<repo>/<number>.md` note in MEMORY_REPO, AGENT's commits GitHub does
+not read as verified on the open pull requests of MEMORY_REPO and DESIRE_REPO, and
+the commits that reached MEMORY_REPO's default branch inside the window with no
+pull request or another author. A
 finding is marked 👀 when the pipeline has reacted to say it received it. config.env is the ground truth for
 USER, the repos and the emoji, and it sits at the root of this clone;
 AGENTS.md's rules say what to do with a finding.
@@ -259,6 +261,42 @@ def memory(repo):
     return findings
 
 
+def authors(commit):
+    """A listed commit's author, as GitHub's login and as the name git has."""
+    return ((commit["author"] or {}).get("login"),
+            commit["commit"]["author"]["name"])
+
+
+def pushed(repo, setup, since):
+    """What reached MEMORY_REPO's default branch inside the window outside the
+    rules: a commit pushed with no pull request, and a commit authored by
+    neither AGENT nor USER. The branch is walked along first parents, so a
+    merge counts from the day it lands and brings its pull request's commits,
+    which were written before it. Without a window there is no delta."""
+    if not since:
+        return []
+    listing = get(repo, f"commits?since={since}")
+    reached = {commit["sha"]: commit for commit in listing}
+    findings, sha = [], listing[0]["sha"] if listing else None
+    while sha in reached:
+        commit = reached[sha]
+        pulls = get(repo, f"commits/{sha}/pulls")
+        if not pulls and setup["USER"] not in authors(commit):
+            findings.append(f"{repo}: commit {sha[:7]} is on the default branch"
+                            f" with no pull request: {commit['html_url']}")
+        carried = [commit] + [
+            brought for pull in pulls
+            for brought in get(repo, f"pulls/{pull['number']}/commits")]
+        findings += [
+            f"{repo}: commit {brought['sha'][:7]} on the default branch is"
+            f" authored by {brought['commit']['author']['name']}, not"
+            f" {setup['AGENT']}: {brought['html_url']}"
+            for brought in carried
+            if {setup["AGENT"], setup["USER"]}.isdisjoint(authors(brought))]
+        sha = commit["parents"][0]["sha"] if commit["parents"] else None
+    return findings
+
+
 def item(repo, number, setup, since, cache):
     """What is found on one PR or issue, in two lists: USER's APPROVE_EMOJI on
     the body or on any comment, and every thread where USER spoke last, each
@@ -332,8 +370,7 @@ def unsigned(repo, setup):
         for pull in get(repo, "pulls?state=open")
         for commit in get(repo, f"pulls/{pull['number']}/commits")
         if not commit["commit"]["verification"]["verified"]
-        and setup["AGENT"] in ((commit["author"] or {}).get("login"),
-                               commit["commit"]["author"]["name"])]
+        and setup["AGENT"] in authors(commit)]
 
 
 def notes(have, want):
@@ -479,7 +516,7 @@ def sweep(repo, numbers, since, setup):
     """One line per finding, empty when the sweep is clean."""
     cache, findings, waiting, whole = {}, [], [], not numbers
     if repo == setup["MEMORY_REPO"] and whole:
-        findings += memory(repo)
+        findings += memory(repo) + pushed(repo, setup, since)
     if whole:
         findings += uncharted(repo, setup, cache)
         if repo in (setup["MEMORY_REPO"], setup["DESIRE_REPO"]):
