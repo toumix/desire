@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Sweep open PRs and issues for USER signal the pipeline has not acted on:
-bodies and threads where USER spoke last, APPROVE_EMOJI reacts from USER, the
+bodies and threads where USER spoke last, or a TEAM login inside its window on
+an item of ours, right after AGENT or tagging AGENT, APPROVE_EMOJI reacts from
+USER or, on our posts and items, TEAM, the
 issues closed inside the window, MEMORY_REPO's open-PR count, and whether
 every open item of a WORK_REPO that needs one has its `WORK/<owner>/<repo>/<number>.md` note in MEMORY_REPO, and AGENT's commits GitHub does
 not read as verified on the open pull requests of MEMORY_REPO and DESIRE_REPO. A
@@ -18,6 +20,7 @@ when GitHub could not be read or `WORK/` is on the wrong branch — an incomplet
 sweep is neither clean nor a finding, and reading it as clean is how a live 🚀
 goes unanswered.
 """
+import datetime
 import functools
 import http.client
 import json
@@ -47,7 +50,9 @@ def config(path):
     """config.env as a dict, so that the pipeline is configured in one place
     and this script hard-codes no repo and no agent. A value is everything
     after the first `=`; WORK_REPOS is a comma-separated list and ADOPTED_PRS
-    space-separated `repo:number,number` entries; AGENT_FOOTERS a
+    space-separated `repo:number,number` entries; TEAM a comma-separated
+    list of logins, read between TEAM_FROM and TEAM_UNTIL, which must carry
+    an offset and come in order, else this raises; AGENT_FOOTERS a
     comma-separated list of the markers that identify an agent-authored post,
     each one current. Blank lines and `#` comments are skipped — the file is
     written by hand and the seed ships commented — while any other line
@@ -64,6 +69,15 @@ def config(path):
         setup[key.strip()] = value.strip()
     if "WORK_REPOS" in setup:
         setup["WORK_REPOS"] = setup["WORK_REPOS"].split(",")
+    if "TEAM" in setup:
+        setup["TEAM"] = [login.strip() for login in setup["TEAM"].split(",")
+                         if login.strip()]
+    bounds = [setup.get(key) for key in ("TEAM_FROM", "TEAM_UNTIL")]
+    if all(bounds):
+        start, end = (datetime.datetime.fromisoformat(bound) for bound in bounds)
+        if start.tzinfo is None or end.tzinfo is None or start > end:
+            raise ValueError("config.env: TEAM_FROM and TEAM_UNTIL need an"
+                             " offset each, TEAM_FROM first")
     if "AGENT_FOOTERS" in setup:
         setup["AGENT_FOOTERS"] = [
             marker.strip() for marker in setup["AGENT_FOOTERS"].split(",")
@@ -167,22 +181,29 @@ def closed_since(repo, since):
                f"{closer.get('login', 'unknown')}: " + issue["html_url"])
 
 
-def approved(repo, kind, target, setup, cache):
-    """Whether USER's APPROVE_EMOJI is on the target. No `since`: a react has no
-    answered state, so a window hides a live approval as readily as an old one,
-    and every approval on a swept target is reported whatever its age."""
-    return any(
-        reaction["user"]["login"] == setup["USER"]
-        for reaction in reactors(
-            repo, kind, target, setup["APPROVE_EMOJI"], cache))
+def approvers(repo, kind, target, setup, cache, near=False, scope=True):
+    """Who put APPROVE_EMOJI on the target: USER anywhere, a TEAM login inside
+    its window on an item of ours or on AGENT's own post, which is where an
+    ask sits (`near`). No `since`: a react has no answered state, so a window
+    hides a live approval as readily as an old one, and every approval on a
+    swept target is reported whatever its age."""
+    near = near or agents(target, setup)
+    return [login for reaction in reactors(
+                repo, kind, target, setup["APPROVE_EMOJI"], cache)
+            for login in [reaction["user"]["login"]]
+            if login == setup["USER"] or (
+                scope and on_team(login, setup) and near
+                and in_window(reaction["created_at"], setup))]
 
 
 def seen(repo, kind, target, setup, cache):
     """" 👀" when the pipeline has reacted to say it received the instruction,
     "" when nothing has: a flag alone cannot tell the two apart. No `since` —
-    an old 👀 still says received."""
+    an old 👀 still says received. Neither USER's 👀 nor TEAM's is the
+    pipeline's."""
     return " 👀" if any(
         reaction["user"]["login"] != setup["USER"]
+        and not on_team(reaction["user"]["login"], setup)
         for reaction in reactors(repo, kind, target, "eyes", cache)) else ""
 
 
@@ -207,21 +228,97 @@ def agent_footer(body, setup):
                for marker in setup.get("AGENT_FOOTERS", []) if marker)
 
 
-def answered(comment, setup):
-    """Whether anyone but USER wrote this, the footer deciding for an agent
-    post from USER's account. An issue with no description has a `None` body."""
-    return (comment["user"]["login"] != setup["USER"]
-            or agent_footer(comment["body"], setup))
+def in_window(written, setup, edited=None):
+    """Whether `written`, a GitHub timestamp, falls from TEAM_FROM to
+    TEAM_UNTIL, both ISO 8601 with their offset, and `edited`, when given, no
+    later. A missing or blank bound is no window at all, so TEAM is read only
+    while config.env dates it. The window is when the comment was written,
+    not when the sweep runs: a request left unanswered at the end still
+    reaches USER, while a text changed after the end is not a request."""
+    bounds = [setup.get("TEAM_FROM"), setup.get("TEAM_UNTIL")]
+    if not all(bounds):
+        return False
+    start, end = (datetime.datetime.fromisoformat(bound) for bound in bounds)
+    first, last = (datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                   for stamp in (written, edited or written))
+    return start <= first and last <= end
 
 
-def asking(repo, kind, target, setup, since, cache):
+def on_team(login, setup):
+    """Whether `login` is on TEAM, which GitHub's logins are whatever the case."""
+    return login.casefold() in {
+        member.casefold() for member in setup.get("TEAM", [])}
+
+
+def now():
+    """The time a sweep runs, a function so that the tests can fix it."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def assistants(setup):
+    """The logins OTHERS lists for an assistant, one whose own login is
+    empty: `<Name>:<Slack ID>:,<agent login>...`."""
+    return {login.casefold() for entry in setup.get("OTHERS", "").split()
+            for logins in [entry.split(":", 2)[-1].split(",")]
+            if len(entry.split(":", 2)) == 3 and not logins[0]
+            for login in logins[1:] if login}
+
+
+def caveat(login, setup):
+    """What a team line must say beside who wrote it: that an assistant asks
+    for reversible follow-ups only, and that after TEAM_UNTIL a request is
+    reported to USER rather than acted on. Nothing for USER."""
+    if login == setup["USER"]:
+        return ""
+    note = (" (assistant: reversible follow-ups only)"
+            if login.casefold() in assistants(setup) else "")
+    if now() > datetime.datetime.fromisoformat(setup["TEAM_UNTIL"]):
+        note += " (after TEAM_UNTIL: report to USER, do not act)"
+    return note
+
+
+def agents(post, setup):
+    """Whether AGENT wrote `post`: from its own account, or from USER's with a
+    configured footer."""
+    login = post["user"]["login"]
+    return login == setup["AGENT"] or (
+        login == setup["USER"] and agent_footer(post["body"], setup))
+
+
+def requester(comment, setup, ours=False, scope=True):
+    """Who asked, when `comment` is an instruction this sweep reports: USER
+    unless the footer marks the post an agent's, a TEAM login written inside
+    the window on an item of ours, right after AGENT (both `ours`) or tagging
+    AGENT, and only on an open item of WORK_REPOS (`scope`), `None` for
+    anyone else. A TEAM login's footer does not matter: an
+    assistant on the list posts with one. An issue with no description has a
+    `None` body."""
+    login, body = comment["user"]["login"], comment["body"] or ""
+    if login == setup["USER"]:
+        return None if agent_footer(body, setup) else login
+    if not scope or not on_team(login, setup):
+        return None
+    tag = rf"(?<![\w-])@{re.escape(setup['AGENT'])}(?![\w-])"
+    if (ours or re.search(tag, body, re.IGNORECASE)) and in_window(
+            comment["created_at"], setup, comment.get("updated_at")):
+        return login
+    return None
+
+
+def answered(comment, setup, ours=False, scope=True):
+    """Whether this is anything but a request still waiting: see
+    `requester`."""
+    return requester(comment, setup, ours, scope) is None
+
+
+def asking(repo, kind, target, setup, since, cache, ours=False, scope=True):
     """The 👀 flag when `target` is a question of USER's still waiting on us,
     `None` when it is not: either somebody answered it, or the pipeline reacted
     👀 to say it is in hand and `since` puts it before the window. Unanswered is
     a condition rather than an event, so the window never hides one on its own —
     a sweep with no `--since` reports every last question, and a 👀 is what
     quiets an old one."""
-    if answered(target, setup):
+    if answered(target, setup, ours, scope):
         return None
     flag = seen(repo, kind, target, setup, cache)
     return None if flag and target["created_at"] < since else flag
@@ -269,14 +366,21 @@ def item(repo, number, setup, since, cache):
     wrote is the thread when nothing else was said on it, which is the shape a
     standing order arrives in; once anyone comments, that thread's last word
     answers for it and the body would only report it twice. `asking` decides
-    which of the two are still waiting on us."""
+    which of the two are still waiting on us; a TEAM login's last word counts
+    as USER's does, within `requester`'s limits, and so does a reply right
+    after AGENT's, which is how a teammate answers an ask of ours."""
     findings, waiting, threads = [], [], {}
     body = get(repo, f"issues/{number}")
+    scope = (repo in setup.get("WORK_REPOS", [])
+             and body.get("state", "open") == "open")
+    ours = (body["user"]["login"] == setup["AGENT"]
+            or number in setup.get("ADOPTED_PRS", {}).get(repo, []))
     kind = f"issues/{number}/reactions"
-    if approved(repo, kind, body, setup, cache):
+    for login in approvers(repo, kind, body, setup, cache, ours, scope):
         findings.append(
-            f"#{number} {setup['APPROVE_EMOJI']} from {setup['USER']} on the"
-            f" body: {body['html_url']}" + seen(repo, kind, body, setup, cache))
+            f"#{number} {setup['APPROVE_EMOJI']} from {login} on the"
+            f" body: {body['html_url']}" + caveat(login, setup)
+            + seen(repo, kind, body, setup, cache))
     comments = [(comment, comment.get("in_reply_to_id", comment["id"]), "pulls")
                 for comment in review_comments(repo, number, body)]
     comments += [(comment, number, "issues")
@@ -284,26 +388,33 @@ def item(repo, number, setup, since, cache):
     for comment, thread, endpoint in comments:
         threads.setdefault((endpoint, thread), []).append(comment)
         kind = f"{endpoint}/comments/{comment['id']}/reactions"
-        if approved(repo, kind, comment, setup, cache):
+        for login in approvers(repo, kind, comment, setup, cache, ours, scope):
             findings.append(
-                f"#{number} {setup['APPROVE_EMOJI']} from {setup['USER']}:"
-                f" {comment['html_url']}"
+                f"#{number} {setup['APPROVE_EMOJI']} from {login}:"
+                f" {comment['html_url']}" + caveat(login, setup)
                 + seen(repo, kind, comment, setup, cache))
     for (endpoint, _), thread in threads.items():
         asked = thread[-1]  # both endpoints list oldest first
+        before = thread[-2] if len(thread) > 1 else body
+        near = ours or agents(before, setup)
         kind = f"{endpoint}/comments/{asked['id']}/reactions"
-        flag = asking(repo, kind, asked, setup, since, cache)
+        flag = asking(repo, kind, asked, setup, since, cache, near, scope)
         if flag is not None:
+            who = requester(asked, setup, near, scope)
             waiting.append((asked["created_at"], (
-                f"#{number} unanswered {setup['USER']} comment of"
-                f" {asked['created_at'][:10]}: {asked['html_url']}" + flag)))
+                f"#{number} unanswered {who} comment of"
+                f" {asked['created_at'][:10]}: {asked['html_url']}"
+                + caveat(who, setup) + flag)))
     kind = f"issues/{number}/reactions"
-    flag = None if threads else asking(repo, kind, body, setup, since, cache)
+    flag = None if threads else asking(
+        repo, kind, body, setup, since, cache, ours, scope)
     if flag is not None:
+        who = requester(body, setup, ours, scope)
         waiting.append((body["created_at"], (
-            f"#{number} unanswered {setup['USER']}"
+            f"#{number} unanswered {who}"
             f" {'pull request' if 'pull_request' in body else 'issue'} of"
-            f" {body['created_at'][:10]}: {body['html_url']}" + flag)))
+            f" {body['created_at'][:10]}: {body['html_url']}"
+            + caveat(who, setup) + flag)))
     return findings, waiting
 
 
@@ -506,7 +617,7 @@ def main(arguments):
               file=sys.stderr)
         return 2
     except (OSError, http.client.HTTPException,
-            subprocess.SubprocessError) as error:
+            subprocess.SubprocessError, ValueError) as error:
         print(f"{arguments[0]}: unreadable (GitHub or a local file), the sweep is incomplete and"
               f" says nothing about this repo: {error}", file=sys.stderr)
         return 2
