@@ -26,10 +26,12 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
 CONFIG = pathlib.Path(__file__).parents[3] / "config.env"
+WAITS = (30, 60, 120)  # seconds before each retry, unless GitHub names them
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}\b")
 FOOTER_LINK = re.compile(r"\[[^\]]*\]\((https://[^\s)]+)\)")
 
@@ -98,6 +100,36 @@ def token():
             or gh_token())
 
 
+def refused(error):
+    """Whether asking again may work: a 429, a 403 that names a rate limit, a
+    5xx or a dropped connection. GitHub's secondary limit refuses a burst with
+    thousands of requests left in the hour."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500 or (
+            error.code == 403 and "rate limit" in
+            f"{error.reason} {error.read().decode(errors='replace')}".lower())
+    return isinstance(getattr(error, "reason", error),
+                      (ConnectionError, http.client.IncompleteRead))
+
+
+def fetch(request):
+    """The JSON GitHub answers `request` with, asked again while `refused`,
+    after its `Retry-After` or each of WAITS in turn. The last refusal
+    raises."""
+    for wait in (*WAITS, None):
+        try:
+            with urllib.request.urlopen(request) as response:
+                return json.load(response)
+        except (OSError, http.client.HTTPException) as error:
+            if wait is None or not refused(error):
+                raise
+            headers = getattr(error, "headers", None) or {}
+            wait = int(headers.get("Retry-After", wait))
+            print(f"{request.full_url}: {error}, retrying in {wait} s",
+                  file=sys.stderr)
+            time.sleep(wait)
+
+
 def get(repo, path):
     """A GitHub REST resource, every page of a listing. A page holds 100 and
     `discopy/discopy` had 153 open items the day this stopped reading one page:
@@ -113,8 +145,7 @@ def get(repo, path):
                      "Accept": "application/vnd.github+json"})
         if token():
             request.add_header("Authorization", f"Bearer {token()}")
-        with urllib.request.urlopen(request) as response:
-            items = json.load(response)
+        items = fetch(request)
         if not isinstance(items, list):  # a single issue, comment or user
             return items
         results += items
