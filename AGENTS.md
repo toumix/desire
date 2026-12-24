@@ -87,6 +87,7 @@ An item is one open pull request or issue; most rules here are about items.
 ## Changing work
 
 - Use GitHub MCP as AGENT for every GitHub write. Commit as AGENT with AGENT_EMAIL. Check [identity and signing](OPERATIONS.md#identity-and-signing).
+- Every commit names the session that made it in a trailer: `Amp-Thread-ID: <thread URL>` in Amp, the harness’s own elsewhere. Install the [session hook](OPERATIONS.md#session-trailers) before the first commit. A pushed commit without one is a bug: report it in a DESIRE_REPO issue.
 - USER grants standing permission to push requested work and open PRs without asking. For upstream PRs see [Next repos](#next-repos).
 - Push to the existing branch while its PR is open. Otherwise open a dedicated PR on a new branch.
 - Outside memory use the assigned branch or a new one.

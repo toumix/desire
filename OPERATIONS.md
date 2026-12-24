@@ -233,3 +233,29 @@ On Claude Code on the web, the SessionStart hook handles identity and optional S
 `AGENTS_SIGNING_KEY`. Without that variable it commits unsigned; with it, the key must be registered
 as a signing key on AGENT's account. Setup is in the README's
 [Verified commits](README.md#verified-commits) section.
+
+## Session trailers
+A commit names its session in its last paragraph, the trailer block git parses: `Amp-Thread-ID:
+<thread URL>` in Amp, and `Agent-Session: <link or ID>` from a harness with no trailer of its own.
+Amp adds its trailer only to a `git commit` it reads in the shell tool's command line, and only in
+some shapes: `cd <dir> && git commit …` gets it, while a `git commit` after `;`, after another
+command's `&&` or piped into another command does not. A `git merge` and a commit made by a script
+never get it. A script in a next repo (the `checkboxes` and `merge-main` skills) adds the lines of
+`git config --get-all next.trailer`, which a session sets once (next-coordinator's
+`new-worktree.sh` does) and which is otherwise empty.
+
+Install the hook once per machine, before the first commit:
+`<DESIRE_REPO clone>/hooks/install <MEMORY_REPO clone>/config.env`, and again after the hook
+changes. It copies [`hooks/commit-msg`](hooks/commit-msg) to `~/.config/desire/`, records
+AGENT_EMAIL as the global `desire.agentEmail`, and sets the global git config hook
+`session-trailer` (git 2.54 or later), which runs the copy in every repository beside that
+repository's own hooks; `git hook list commit-msg` shows it. The hook
+refuses a commit authored with AGENT_EMAIL whose trailers name no session, a merge's included, and
+prints the line to add. On an older git the installer says the hook is not installed, and the
+trailer is added by hand. The hook knows the keys `Amp-Thread-ID` and `Agent-Session`, and a
+value in `<>` is a placeholder, not a session: a harness whose own trailer has another key adds it
+to the hook in a rules pull request before its first commit, or uses `Agent-Session`.
+
+The hook does not see a commit made with `--no-verify`, a cherry-pick or the picks of a rebase,
+which keep the copied commit's trailer, or a commit made through the GitHub API. Before pushing,
+read `git log --format='%h %(trailers:key=Amp-Thread-ID,key=Agent-Session,valueonly,separator=%x20) %s' origin/main..HEAD`.
