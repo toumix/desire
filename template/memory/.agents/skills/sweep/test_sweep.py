@@ -561,6 +561,68 @@ class Unsigned(unittest.TestCase):
         self.assertEqual(sweep.unsigned("a/memory", self.setup), [])
 
 
+class Pushed(unittest.TestCase):
+    """Memory goes on a pull request, authored by AGENT: the sweep reads what
+    reached the default branch some other way."""
+
+    setup = {"AGENT": "ada-agents", "USER": "ada"}
+    since = "2026-12-11T00:00:00Z"
+
+    def commit(self, sha, author, *parents):
+        return {"sha": sha, "html_url": f"u/{sha}",
+                "author": {"login": author},
+                "commit": {"author": {"name": author}},
+                "parents": [{"sha": parent} for parent in parents]}
+
+    def pushed(self, listing, pulls={}, since=since):
+        """The findings when the window lists `listing`, newest first, and
+        `pulls` maps a sha on the branch to its pull request's commits."""
+        def get(repo, path):
+            if path == f"commits?since={self.since}":
+                return listing
+            if path.startswith("commits/"):
+                sha = path.split("/")[1]
+                return [{"number": sha}] if sha in pulls else []
+            return pulls[path.split("/")[1]]
+        original = sweep.get
+        sweep.get = get
+        self.addCleanup(setattr, sweep, "get", original)
+        return sweep.pushed("a/memory", self.setup, since)
+
+    def test_a_commit_with_no_pull_request_is_a_finding(self):
+        self.assertEqual(
+            self.pushed([self.commit("a1", "ada-agents", "before")]),
+            ["a/memory: commit a1 is on the default branch with no pull"
+             " request: u/a1"])
+
+    def test_another_author_is_a_second_finding(self):
+        self.assertEqual(self.pushed([self.commit("a1", "Amp", "before")]), [
+            "a/memory: commit a1 is on the default branch with no pull"
+            " request: u/a1",
+            "a/memory: commit a1 on the default branch is authored by Amp,"
+            " not ada-agents: u/a1"])
+
+    def test_USER_s_own_commit_is_none(self):
+        self.assertEqual(self.pushed([self.commit("a1", "ada", "before")]), [])
+
+    def test_a_merge_brings_the_commits_written_before_the_window(self):
+        """The walk goes on along the first parent, to the push under the
+        merge, and reads the pull request's commits, not the listing."""
+        side = self.commit("s1", "ada-agents", "old")
+        listing = [self.commit("m1", "ada-agents", "d1", "s1"), side,
+                   self.commit("d1", "ada-agents", "before")]
+        self.assertEqual(
+            self.pushed(listing, {"m1": [self.commit("p1", "Amp"), side]}), [
+                "a/memory: commit p1 on the default branch is authored by"
+                " Amp, not ada-agents: u/p1",
+                "a/memory: commit d1 is on the default branch with no pull"
+                " request: u/d1"])
+
+    def test_without_a_window_there_is_no_delta(self):
+        self.assertEqual(
+            self.pushed([self.commit("a1", "Amp", "before")], since=""), [])
+
+
 class OnDayBranch(unittest.TestCase):
     """`WORK/` is read from the checkout, and the day's notes are on the open
     day PR's branch: from any other branch the notes check would be about

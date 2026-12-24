@@ -96,7 +96,9 @@ report to USER. It reads GitHub with `GITHUB_TOKEN` or
 
 `--since` reads the comments as a delta; widen the window after a turn runs late or dies. The sweep
 also lists the issues closed inside the window with their `state_reason` and who closed them, since
-closing an issue is an answer that leaves no thread. Reacts ignore `--since`: a 🚀 has no answered
+closing an issue is an answer that leaves no thread. On MEMORY_REPO it reports what reached the default
+branch inside the window: a commit with no pull request, USER's excepted, and a commit authored by
+neither AGENT nor USER, a merged pull request's own commits included. Reacts ignore `--since`: a 🚀 has no answered
 state and is reported whatever its age until the thing it sits on closes. A USER question nobody has
 answered is reported whatever its age too, unless the pipeline 👀'd it and it predates the window —
 so a question landing between two sweeps is never lost, an old one goes quiet once a turn says it
