@@ -358,9 +358,12 @@ class Memory(unittest.TestCase):
     are findings; an `OTHERS/` PR beside the day's is none. The open day PR is
     named, to push today's turn to or merge before opening today's."""
 
-    def patch(self, pulls):
+    def patch(self, pulls, runs=()):
         original = sweep.get
-        sweep.get = lambda repo, path: pulls
+        sweep.get = lambda repo, path: (
+            {"workflow_runs": list(runs)} if path ==
+            "actions/workflows/lint.yml/runs?branch=day" else
+            {"workflow_runs": []} if path.startswith("actions/") else pulls)
         self.addCleanup(setattr, sweep, "get", original)
 
     def pull(self, title, ref, created_at):
@@ -380,6 +383,24 @@ class Memory(unittest.TestCase):
         self.assertEqual(findings, [])
         self.assertIn("'day'", err)
         self.assertNotIn("'x'", err)
+
+    def test_the_day_pr_is_named_with_its_last_lint_run(self):
+        """Runs come newest first; one still going has no conclusion."""
+        day = [self.pull("2026-09-07", "day", "2026-09-07T00:00:00Z")]
+        older = {"conclusion": "success", "status": "completed",
+                 "html_url": "u/run/1"}
+        for newest, said in (
+                ({"conclusion": "failure", "status": "completed",
+                  "html_url": "u/run/2"}, "failure u/run/2"),
+                ({"conclusion": None, "status": "in_progress",
+                  "html_url": "u/run/2"}, "in_progress u/run/2")):
+            with self.subTest(said=said):
+                self.patch(day, [newest, older])
+                findings, err = self.run_memory()
+                self.assertEqual(findings, [])
+                self.assertIn(f"last Memory lint: {said}", err)
+        self.patch(day)
+        self.assertIn("last Memory lint: no run", self.run_memory()[1])
 
     def test_two_day_prs_open_is_a_finding(self):
         self.patch([self.pull("2026-09-07", "b", "2026-09-07T00:00:00Z"),

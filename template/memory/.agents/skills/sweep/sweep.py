@@ -331,7 +331,8 @@ def memory(repo):
     open at once is a turn that skipped the merge, and two under one title is
     a day written twice: both are findings of ours. Every open PR is printed,
     the `OTHERS/` ones included, and the open day PR is named as the one to
-    push today's turn to, or to merge before opening today's."""
+    push today's turn to, or to merge before opening today's, with what the
+    last `Memory lint` run on its branch concluded: the PR is not watched."""
     open_prs = get(repo, "pulls?state=open")
     print(f"{repo}: {len(open_prs)} open PR(s)"
           + "".join("\n  " + pr["html_url"] for pr in open_prs), file=sys.stderr)
@@ -341,9 +342,15 @@ def memory(repo):
             days.setdefault(pull["title"], []).append(pull)
     for title, pulls in sorted(days.items()):
         for pull in pulls:
-            print(f"{repo}: day PR {title!r} on {pull['head']['ref']!r}: push"
-                  " today's turn there if it is today's, else merge it before"
-                  " opening today's from main", file=sys.stderr)
+            ref = pull["head"]["ref"]
+            runs = get(repo, f"actions/workflows/lint.yml/runs?branch={ref}")[
+                "workflow_runs"]  # newest first
+            lint = (f"{runs[0]['conclusion'] or runs[0]['status']}"
+                    f" {runs[0]['html_url']}" if runs else "no run")
+            print(f"{repo}: day PR {title!r} on {ref!r}: push today's turn"
+                  " there if it is today's, else merge it before opening"
+                  f" today's from main; last Memory lint: {lint}",
+                  file=sys.stderr)
     findings = [f"{repo}: {len(pulls)} open PRs titled {title!r}, one a day is"
                 " the rule — push to one and close the rest: "
                 + ", ".join(pull["html_url"] for pull in pulls)
