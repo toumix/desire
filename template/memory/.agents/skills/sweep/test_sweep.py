@@ -4,6 +4,7 @@ as prose.
 
 Run: python3 -m unittest discover -s .agents/skills/sweep -p 'test_*.py'
 """
+import json
 import os
 import pathlib
 import tempfile
@@ -454,6 +455,64 @@ class Token(unittest.TestCase):
                     self.mock.patch.dict(os.environ, clear=True), \
                     self.gh(side_effect=error):
                 self.assertEqual(sweep.token(), "")
+
+
+class Retry(unittest.TestCase):
+    """A refusal that may pass is asked again before the repo is given up."""
+
+    def answer(self, *outcomes, waits=None):
+        """What `get` returns when GitHub answers `outcomes` in turn, with the
+        waits it slept, also appended to `waits` when `get` raises."""
+        from unittest import mock
+        waits = [] if waits is None else waits
+        pending = [io.BytesIO(json.dumps(outcome).encode())
+                   if isinstance(outcome, dict) else outcome
+                   for outcome in outcomes]
+        with mock.patch.object(sweep.urllib.request, "urlopen",
+                               side_effect=pending), \
+                mock.patch.object(sweep.time, "sleep", waits.append), \
+                mock.patch.object(sweep, "token", return_value=""), \
+                contextlib.redirect_stderr(io.StringIO()):
+            return sweep.get("a/b", "issues/7"), waits
+
+    def refusal(self, code, reason="Forbidden", body=b"", headers=None):
+        return urllib.error.HTTPError(
+            "u", code, reason, headers or {}, io.BytesIO(body))
+
+    def test_a_refusal_that_may_pass_is_asked_again(self):
+        import http.client
+        for error in (
+                self.refusal(403, "rate limit exceeded"),
+                self.refusal(403, body=b'{"message": "You have exceeded a'
+                                       b' secondary rate limit."}'),
+                self.refusal(429, "Too Many Requests"),
+                self.refusal(502, "Bad Gateway"),
+                http.client.RemoteDisconnected("closed"),
+                http.client.IncompleteRead(b"{"),
+                urllib.error.URLError(ConnectionResetError("reset"))):
+            with self.subTest(error=repr(error)):
+                self.assertEqual(self.answer(error, {"number": 7}),
+                                 ({"number": 7}, [30]))
+
+    def test_the_wait_is_the_one_GitHub_names(self):
+        error = self.refusal(403, "rate limit exceeded",
+                             headers={"Retry-After": "7"})
+        self.assertEqual(self.answer(error, {"number": 7})[1], [7])
+
+    def test_the_fourth_refusal_raises(self):
+        waits = []
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            self.answer(*[self.refusal(503)] * 3, self.refusal(500),
+                        waits=waits)
+        self.assertEqual((raised.exception.code, waits), (500, [30, 60, 120]))
+
+    def test_any_other_refusal_raises_at_once(self):
+        for error in (self.refusal(403, body=b"Resource not accessible"),
+                      self.refusal(404, "Not Found"),
+                      urllib.error.URLError("denied")):
+            with self.subTest(error=repr(error)), \
+                    self.assertRaises(urllib.error.URLError):
+                self.answer(error, {"number": 7})
 
 
 class Fold(unittest.TestCase):
