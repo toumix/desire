@@ -126,6 +126,7 @@ An item is one open pull request or issue; most rules here are about items.
 ### Memory
 
 - MEMORY_REPO `main` holds durable memory. Follow its `AGENTS.md` for file roles.
+- Before pushing a note run `python scripts/lint_memory.py` there, and push no finding of your own.
 - Put cross-item effects on the board or day PR.
 - When commenting on somebody else’s PR, also update `OTHERS/<person>.md`.
 - Record the name, Slack member ID and handles of each person we work with in `config.env`’s OTHERS. Look a name up there before tagging anyone.
